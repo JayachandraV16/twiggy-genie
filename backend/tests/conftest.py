@@ -46,3 +46,20 @@ def db():
         ])
         s.commit()
         yield s
+
+
+@pytest.fixture()
+def make_user(db):
+    """Create users: make_user(diet='veg', allergens=['peanut'])."""
+    count = 0
+
+    def _make(diet="nonveg", allergens=(), default_budget=None):
+        nonlocal count
+        count += 1
+        u = models.User(email=f"u{count}@test.com", password_hash="x", diet=diet,
+                        allergens=list(allergens), default_budget=default_budget, city="Bengaluru")
+        db.add(u)
+        db.commit()
+        return u
+
+    return _make
