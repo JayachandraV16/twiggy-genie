@@ -63,3 +63,24 @@ def make_user(db):
         return u
 
     return _make
+
+
+@pytest.fixture()
+def client(db):
+    """HTTP client for the whole app, using the test database. Rate limiters start empty."""
+    import warnings
+
+    from fastapi.testclient import TestClient
+
+    from app.database import get_db
+    from app.main import app
+    from app.services import ratelimit
+
+    ratelimit.eval_token_limiter.reset()
+    ratelimit.auth_limiter.reset()
+    app.dependency_overrides[get_db] = lambda: db
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with TestClient(app) as c:
+            yield c
+    app.dependency_overrides.clear()
