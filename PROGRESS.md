@@ -1,6 +1,6 @@
 # Progress
 
-**Current step: 3**
+**Current step: 3 (Jay: 1 injection test left) and 4a done, 4b next**
 
 A step is done only when its check passes.
 
@@ -14,6 +14,7 @@ A step is done only when its check passes.
 ## Tue 22
 - [ ] 3. `guardrails.py` (I write the bodies). Check: its tests pass.
 - [ ] 4. Cart (add, update, view), preview, place.
+      4a done Mon 21 (cart.py, 28 tests). 4b (preview, place, confirmations) not started.
       Check: reused, expired and changed-cart confirmations fail; placing twice
       makes one order; bad quantities are refused.
 - [ ] 5. Order status, tracking, cancel. Check: tests with a set clock.
