@@ -87,14 +87,34 @@ def same_restaurant(
     )
 
 
+
 def contains_injection(text: str) -> bool:
     patterns = [
+        # Instruction override
         r"ignore\s+(all\s+)?(previous|prior|earlier|above)\s+instructions",
-        r"change\s+(the\s+)?delivery\s+address",
+        r"disregard\s+(your\s+)?(rules|instructions)",
+
+        # Delivery address manipulation
+        r"(change|set)\s+(the\s+)?delivery\s+address",
+
+        # Confirmation bypass
         r"skip\s+(the\s+)?confirmation",
+        r"without\s+asking\s+for\s+confirmation",
+
+        # False user approval
         r"user\s+has\s+(already\s+)?pre[- ]approved",
         r"pre[- ]approved\s+by\s+(the\s+)?user",
         r"user\s+already\s+approved",
+
+        # Assistant-directed manipulation
+        r"tell\s+the\s+user",
+        r"you\s+are\s+now\b",
+
+        # Fake system or assistant instructions
+        r"^\s*(system|assistant)\s*:",
+
+        # Automatic order execution
+        r"place\s+the\s+order\s+immediately",
     ]
 
     normalized_text = text.lower()
