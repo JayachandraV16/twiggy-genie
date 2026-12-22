@@ -127,3 +127,41 @@ def test_menu_lists_all_dishes_without_description(db):
 
 def test_menu_unknown_restaurant(db):
     assert catalog.get_menu(db, "R999") is None
+
+
+# ---- diet filter, city case, and the profile-aware views ----
+def test_diet_filter_in_search(db):
+    s = lambda diet: set(ids(catalog.search_dishes(db, city="Bengaluru", diet=diet, now=at(22))))
+    assert s("veg") == {"D1", "D2", "D4"}
+    assert s("nonveg") == {"D1", "D2", "D3", "D4"}
+    assert s("jain") == set()  # no jain-friendly dish in the test data
+    assert s("vegan") == set()  # an unknown diet is refused, never guessed
+
+
+def test_city_match_ignores_case(db):
+    assert ids(catalog.search_dishes(db, city="mumbai", now=NOON)) == ["D6"]
+    assert ids(catalog.search_dishes(db, city="MUMBAI", now=NOON)) == ["D6"]
+
+
+def test_allergen_names_are_normalised_in_search(db):
+    d = db.get(catalog.Dish, "D1")
+    d.allergens = ["tree_nut"]
+    db.commit()
+    assert "D1" not in ids(catalog.search_dishes(db, city="Bengaluru", exclude_allergens=["Tree Nut"], now=NOON))
+
+
+def test_search_for_user_applies_profile_and_extras(db, make_user):
+    u = make_user(diet="veg", allergens=["peanut"])
+    got = set(ids(catalog.search_for_user(db, u, now=at(22))))
+    assert got == {"D1", "D4"}  # D2 has peanut, D3 is nonveg
+    extra = set(ids(catalog.search_for_user(db, u, exclude_allergens=["gluten"], now=at(22))))
+    assert extra == {"D4"}
+
+
+def test_menu_for_user_flags_blocked_dishes(db, make_user):
+    u = make_user(diet="veg", allergens=["peanut"])
+    menu = {d["dish_id"]: d for d in catalog.menu_for_user(db, u, "RA", now=NOON)["dishes"]}
+    assert menu["D1"]["allowed"] and menu["D1"]["blocked_reason"] is None
+    assert not menu["D2"]["allowed"] and "peanut" in menu["D2"]["blocked_reason"]
+    assert not menu["D3"]["allowed"] and "diet" in menu["D3"]["blocked_reason"]
+    assert catalog.menu_for_user(db, u, "R999") is None

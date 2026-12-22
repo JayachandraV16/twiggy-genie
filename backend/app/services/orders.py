@@ -10,17 +10,11 @@ from app.models import Confirmation, Order, OrderItem, User
 from app.services import guardrails as g
 from app.services.cart import cart_total, get_cart
 from app.services.catalog import is_open_now
-from app.services.eta import city_center, eta_minutes
+from app.services.eta import eta_minutes, user_point
 from app.services.errors import RuleError
 from app.services.timeutil import now_utc, to_utc
 
 CONFIRMATION_MINUTES = 10
-
-
-def _user_point(db: Session, user: User) -> tuple[float, float] | None:
-    if user.lat is not None and user.lng is not None:
-        return (user.lat, user.lng)
-    return city_center(db, user.city) if user.city else None
 
 
 def _check_cart(db: Session, user: User, cart, extra_allergens, max_total, now) -> tuple[int, int]:
@@ -45,7 +39,7 @@ def _check_cart(db: Session, user: User, cart, extra_allergens, max_total, now) 
         raise RuleError(f"The total is Rs {total}, above your limit of Rs {limit}. Remove a dish or lower a quantity.")
 
     prep = max(i.dish.prep_minutes for i in cart.items)
-    return total, eta_minutes(prep, restaurant, _user_point(db, user))
+    return total, eta_minutes(prep, restaurant, user_point(db, user))
 
 
 def preview_order(

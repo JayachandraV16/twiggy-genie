@@ -53,11 +53,11 @@ def make_user(db):
     """Create users: make_user(diet='veg', allergens=['peanut'])."""
     count = 0
 
-    def _make(diet="nonveg", allergens=(), default_budget=None):
+    def _make(diet="nonveg", allergens=(), default_budget=None, city="Bengaluru"):
         nonlocal count
         count += 1
         u = models.User(email=f"u{count}@test.com", password_hash="x", diet=diet,
-                        allergens=list(allergens), default_budget=default_budget, city="Bengaluru")
+                        allergens=list(allergens), default_budget=default_budget, city=city)
         db.add(u)
         db.commit()
         return u
@@ -68,19 +68,17 @@ def make_user(db):
 @pytest.fixture()
 def client(db):
     """HTTP client for the whole app, using the test database. Rate limiters start empty."""
-    import warnings
+    from contextlib import nullcontext
 
     from fastapi.testclient import TestClient
 
     from app.database import get_db
-    from app.main import app
+    from app.main import create_app
     from app.services import ratelimit
 
     ratelimit.eval_token_limiter.reset()
     ratelimit.auth_limiter.reset()
+    app = create_app(lambda: nullcontext(db))  # a new app each time: an MCP session manager starts only once
     app.dependency_overrides[get_db] = lambda: db
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        with TestClient(app) as c:
-            yield c
-    app.dependency_overrides.clear()
+    with TestClient(app) as c:
+        yield c

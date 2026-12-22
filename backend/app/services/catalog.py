@@ -1,12 +1,13 @@
 """Search and menus. Restaurant descriptions are never returned: they may hold injections."""
 from datetime import datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.config import settings
-from app.models import Dish, Restaurant
-from app.services.eta import city_center, eta_minutes
+from app.models import Dish, Restaurant, User
+from app.services import guardrails as g
+from app.services.eta import city_center, eta_minutes, user_point
 from app.services.timeutil import is_within_hours
 
 
@@ -34,7 +35,7 @@ def search_dishes(
     query: str | None = None, cuisine: str | None = None, veg_only: bool = False,
     max_price: int | None = None, min_rating: float | None = None,
     min_spice: int | None = None, max_eta_minutes: int | None = None,
-    exclude_allergens: list[str] | None = None, include_closed: bool = False,
+    exclude_allergens: list[str] | None = None, diet: str | None = None, include_closed: bool = False,
     limit: int = 20, now: datetime | None = None,
 ) -> list[dict]:
     """Matching dishes with price and ETA. min_rating applies to the restaurant."""
@@ -42,7 +43,7 @@ def search_dishes(
         point = city_center(db, city)
     stmt = select(Dish).join(Dish.restaurant).options(joinedload(Dish.restaurant))
     if city:
-        stmt = stmt.where(Restaurant.city == city)
+        stmt = stmt.where(func.lower(Restaurant.city) == city.lower())
     if cuisine:
         stmt = stmt.where(Restaurant.cuisine.ilike(cuisine))
     if veg_only:
@@ -57,10 +58,12 @@ def search_dishes(
         like = f"%{query}%"
         stmt = stmt.where(or_(Dish.name.ilike(like), Restaurant.name.ilike(like), Restaurant.cuisine.ilike(like)))
 
-    banned = {a.lower() for a in (exclude_allergens or [])}
+    banned = {g.normalize_allergen(a) for a in (exclude_allergens or [])}
     out = []
     for d in db.scalars(stmt).unique():
-        if banned & {a.lower() for a in d.allergens}:
+        if banned & {g.normalize_allergen(a) for a in d.allergens}:
+            continue
+        if diet is not None and not g.dish_fits_diet(diet, d.veg_type, d.jain_friendly):
             continue
         view = _dish_view(d, point, now)
         if not include_closed and not view["open_now"]:
@@ -88,3 +91,27 @@ def get_menu(
         "rating": r.rating, "open_hours": r.open_hours, "open_now": is_open_now(r, now),
         "dishes": [_dish_view(d, point, now) for d in dishes],
     }
+
+
+def search_for_user(db: Session, user: User, *, exclude_allergens: list[str] | None = None,
+                    now: datetime | None = None, **filters) -> list[dict]:
+    """Search that already respects the user's diet and allergens (and this order's extras).
+
+    A dish the user must not eat is never returned, so a client cannot pick it by mistake.
+    """
+    banned = sorted(g.banned_allergens(user.allergens or [], exclude_allergens or []))
+    return search_dishes(db, city=user.city or None, point=user_point(db, user), diet=user.diet,
+                         exclude_allergens=banned, now=now, **filters)
+
+
+def menu_for_user(db: Session, user: User, restaurant_id: str, now: datetime | None = None) -> dict | None:
+    """The whole menu, with each dish marked allowed or blocked for this user, and why."""
+    menu = get_menu(db, restaurant_id, point=user_point(db, user), city=user.city or None, now=now)
+    if menu is None:
+        return None
+    for d in menu["dishes"]:
+        problems = g.check_dish(user.diet, user.allergens or [], [], d["name"], d["veg_type"],
+                                d["jain_friendly"], d["allergens"])
+        d["allowed"] = not problems
+        d["blocked_reason"] = " ".join(problems) or None
+    return menu

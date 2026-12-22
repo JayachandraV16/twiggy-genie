@@ -54,6 +54,14 @@ def user_for_api_token(db: Session, token: str) -> User | None:
     return db.get(User, row.user_id) if row else None
 
 
+def user_for_bearer(db: Session, token: str) -> User | None:
+    """The user for a bearer token: an API token, or a short-lived signed 'genie' token."""
+    user = user_for_api_token(db, token)
+    if user is None and (uid := read_signed_token(token, "genie")) is not None:
+        user = db.get(User, uid)
+    return user
+
+
 # ---- signed tokens: payload + HMAC signature, with a kind and an expiry ----
 def _b64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode().rstrip("=")

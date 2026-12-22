@@ -1,7 +1,7 @@
 # Twiggy Genie: design note
 
 Status: agreed on 21 December. The tables, the seed script, search, menus, ETA, the
-cart and the guardrails functions exist so far.
+cart, orders, tracking, accounts, the guardrails functions and the MCP server exist so far.
 
 ## Shape
 
@@ -41,6 +41,9 @@ layer. Because of this, each client gets the same checks. The model is not trust
 | `place_order` | confirmation_id | confirm_high_value |
 | `track_order` | | order_id (default: the latest order) |
 | `cancel_order` | order_id | |
+
+MCP runs in stateless mode with JSON replies: a restart loses no session. A bearer token is
+checked twice, once by a gate on `/mcp` and once inside each tool.
 
 `update_cart_item` is an extra tool. The eight required tools cannot remove a dish
 or decrease a quantity. The names of the required tools do not change.

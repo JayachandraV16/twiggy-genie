@@ -41,9 +41,7 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
         token = token.strip()
         if scheme.lower() != "bearer" or not token:
             raise _unauthorized()
-        user = auth.user_for_api_token(db, token)
-        if user is None and (uid := auth.read_signed_token(token, "genie")) is not None:
-            user = db.get(User, uid)
+        user = auth.user_for_bearer(db, token)
         if user is None:
             raise _unauthorized()
         return user

@@ -4,7 +4,7 @@ import math
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Restaurant
+from app.models import Restaurant, User
 
 SPEED_KMH = 20
 
@@ -25,9 +25,16 @@ def travel_minutes(km: float) -> int:
 def city_center(db: Session, city: str) -> tuple[float, float] | None:
     """Middle of a city's restaurants, used when a user gave only a city."""
     row = db.execute(
-        select(func.avg(Restaurant.lat), func.avg(Restaurant.lng)).where(Restaurant.city == city)
+        select(func.avg(Restaurant.lat), func.avg(Restaurant.lng)).where(func.lower(Restaurant.city) == city.lower())
     ).one()
     return (row[0], row[1]) if row[0] is not None else None
+
+
+def user_point(db: Session, user: User) -> tuple[float, float] | None:
+    """Where the user is: their saved position, else the middle of their city, else unknown."""
+    if user.lat is not None and user.lng is not None:
+        return (user.lat, user.lng)
+    return city_center(db, user.city) if user.city else None
 
 
 def eta_minutes(prep_minutes: int, restaurant: Restaurant, point: tuple[float, float] | None) -> int:

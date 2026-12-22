@@ -87,6 +87,7 @@ def test_expired_cookie_is_401(client, db):
     signup(client)
     uid = db.query(User).one().id
     old = datetime.now(timezone.utc) - timedelta(days=8)
+    client.cookies.clear()  # send ONLY the forged cookie, not the real one from sign-up
     client.cookies.set("twiggy_session", auth.make_signed_token(uid, "session", 7 * 24 * 3600, now=old))
     assert client.get("/api/me").status_code == 401
 
@@ -95,6 +96,7 @@ def test_a_genie_token_is_not_a_session_cookie(client, db):
     from app.models import User
     signup(client)
     uid = db.query(User).one().id
+    client.cookies.clear()  # send ONLY the genie token as the cookie
     client.cookies.set("twiggy_session", auth.make_signed_token(uid, "genie", 900))
     assert client.get("/api/me").status_code == 401
 
