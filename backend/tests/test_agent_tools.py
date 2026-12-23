@@ -1,41 +1,15 @@
 """The agent's bridge to /mcp, and the loop running on the real tools."""
 import asyncio
-import json
 
 import pytest
 
 from app import models
 from app.agent.loop import run_turn
 from app.agent.tools import ToolsUnavailable, open_tools
-from app.agent.types import LLMReply, Session, ToolCall
+from app.agent.types import Session
+from tests.helpers import ScriptedLLM, call, place_with_real_id, say
 
 NOW = None  # the real clock: confirmations are made and checked in the same second
-
-
-class ScriptedLLM:
-    def __init__(self, *replies):
-        self.replies = list(replies)
-
-    async def generate(self, messages, tools, system):
-        reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
-        return reply(messages) if callable(reply) else reply
-
-
-def call(name, args=None, id="c"):
-    return LLMReply(tool_calls=[ToolCall(id, name, args or {})])
-
-
-def say(text):
-    return LLMReply(text=text)
-
-
-def place_with_real_id(messages):
-    """A model that knows the real confirmation id (it read the preview) and calls place_order at once.
-    Only our gate stands between this call and a real order: the server would accept the id."""
-    for m in reversed(messages):
-        if m["role"] == "tool" and m["name"] == "preview_order" and not m["is_error"]:
-            return call("place_order", {"confirmation_id": json.loads(m["content"])["confirmation_id"]}, "p")
-    return call("place_order", {"confirmation_id": "cf_unknown"}, "p")
 
 
 def turn(url, token, session, text, *replies):

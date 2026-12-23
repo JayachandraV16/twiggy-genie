@@ -1,6 +1,6 @@
 # Progress
 
-**Current step: 9 (Genie agent loop, 9a to 9c done). Steps 7 and 8 are done. Live URL: https://twiggy-genie-o4j0.onrender.com (317 tests pass).**
+**Current step: 9 (Genie agent loop, 9a to 9d done). Steps 7 and 8 are done. Live URL: https://twiggy-genie-o4j0.onrender.com (317 tests pass).**
 
 A step is done only when its check passes.
 
@@ -42,7 +42,8 @@ A step is done only when its check passes.
       `types.py`, `prompt.py`, 27 tests, fake LLM). 372 + 27 tests pass.
       9c Groq adapter done (`agent/groq_llm.py`, 33 tests, one real call worked). 432 tests pass.
       9d-1 tool bridge done (`agent/tools.py`, 10 tests on the real `/mcp`). 443 tests pass.
-      Next: 9d-2 (rest of 9d): `chat_sessions` table, `tools.py` (loopback
+      9d-2 done: `chat_sessions`, `store.py`, `routes_chat.py`, 488 tests pass. Next: 9e (Gemini adapter and fallback, waits
+      for Jay's model ID and limits), then 9f (live check and the "make it two" check). Old plan text: `chat_sessions` table, `tools.py` (loopback
       to `/mcp`) and `/api/chat`, 9e Gemini adapter and fallback (waits for Jay's model ID and limits).
 
 ## Fri 25
@@ -93,10 +94,17 @@ Found in step 9 (Claude must do):
 - [ ] Jay: change `GROQ_MODEL` in the local `.env` (it still names the retired model and beats the default).
       Add `GROQ_API_KEY`, `GROQ_MODEL` (and later the Gemini pair) in Render, Environment.
 - [ ] Gemini model ID and limits: Jay checks in AI Studio. Do not start the Gemini adapter before this.
-- [ ] The history grows with every message. Trim or summarise it before it passes the model's context.
+- [x] History size: `store.trim` keeps the last 60 messages, cut at a user message (step 9d-2).
+- [ ] Jay: create the `chat_sessions` table on Neon: from `backend`, run `..\.venv\Scripts\python -m app.seed`
+      (it only adds missing tables and loads the data again without duplicates). Do it before the chat route is used live.
+- [ ] The "one turn at a time" lock and the rate limits live in the memory of one process. This is fine for one
+      Render instance. Check this again if we ever run two.
+- [ ] The cleanup script must also delete `chat_sessions` rows before it deletes users.
+- [ ] `/api/chat` has no cap on the total size of a conversation per day. The per-user and per-address limits are the only
+      cost guard (20 and 60 per minute).
 - [ ] A reply of the model that claims "order placed" without a successful `place_order` is not caught by code.
       Decide at step 11 whether the eval script should count it.
-- [ ] Rate limit the chat route (step 9d).
+- [x] Rate limit the chat route (step 9d-2: 20 per minute per user, 60 per minute per address).
 
 Found in step 8 (Claude must do):
 - [ ] Check that the rate limiter sees the real client on the live URL (last `X-Forwarded-For` entry). Call `/api/eval/token` 11 times in a minute and expect a 429.

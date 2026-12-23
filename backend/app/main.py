@@ -9,7 +9,10 @@ from mcp.server.transport_security import TransportSecuritySettings
 from app.config import check_production, settings
 from app.database import SessionLocal
 from app.mcp_server import build_mcp
+from app.agent.tools import open_tools
 from app.routes_auth import router as auth_router
+from app.routes_chat import default_make_llm, default_mcp_url
+from app.routes_chat import router as chat_router
 from app.routes_catalog import router as catalog_router
 from app.services import auth
 from app.services.errors import RuleError
@@ -60,6 +63,13 @@ def create_app(session_factory=SessionLocal) -> FastAPI:
     app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
     app.include_router(catalog_router)
     app.include_router(auth_router)
+    app.include_router(chat_router)
+    # Parts the chat route uses. Tests replace them with fakes.
+    app.state.session_factory = session_factory
+    app.state.open_tools = open_tools
+    app.state.make_llm = default_make_llm
+    app.state.mcp_url = default_mcp_url()
+    app.state.busy = {}  # user id -> start time of the turn in progress (one server only)
     app.router.routes.extend(mcp_app.routes)  # adds POST /mcp
     app.add_middleware(BearerGate, session_factory=session_factory)
 

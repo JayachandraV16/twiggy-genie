@@ -128,3 +128,12 @@ class OrderItem(Base):
     name: Mapped[str] = mapped_column(String(150))  # copied: later menu edits do not change history
     price: Mapped[int] = mapped_column(Integer)
     quantity: Mapped[int] = mapped_column(Integer)
+
+
+class ChatSession(Base):
+    """One conversation per user. `messages` and `pending` are JSON (see app/agent/types.py and gate.py)."""
+    __tablename__ = "chat_sessions"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    messages: Mapped[list] = mapped_column(JSON, default=list)
+    pending: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # the preview that waits for a yes
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)

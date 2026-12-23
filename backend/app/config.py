@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     # LLM settings (used from step 9)
     gemini_model: str = "gemini-2.5-flash-lite"  # Jay must confirm the exact ID (step 9e)
     groq_model: str = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile was retired by Groq
+    # Where Genie reaches our own /mcp. Empty means http://127.0.0.1:$PORT/mcp (the loopback on Render).
+    mcp_url: str = ""
     gemini_api_key: str = ""
     groq_api_key: str = ""
 

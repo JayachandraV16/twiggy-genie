@@ -85,6 +85,8 @@ def client(db):
 
     ratelimit.eval_token_limiter.reset()
     ratelimit.auth_limiter.reset()
+    ratelimit.chat_limiter.reset()
+    ratelimit.chat_ip_limiter.reset()
     app = create_app(lambda: nullcontext(db))  # a new app each time: an MCP session manager starts only once
     app.dependency_overrides[get_db] = lambda: db
     with TestClient(app) as c:
@@ -114,3 +116,17 @@ def token_for(db, make_user):
     def make(**profile):
         return auth.create_api_token(db, make_user(**profile))
     return make
+
+
+@pytest.fixture(autouse=True)
+def never_use_the_real_database(monkeypatch):
+    """A test must not touch the database in DATABASE_URL (that can be Neon). If one tries, it fails at once.
+
+    Tests use the `db` fixture, and either override `get_db` or pass a session factory to `create_app`.
+    """
+    import app.database as database
+
+    def refuse(*args, **kwargs):
+        raise RuntimeError("This test tried to open the real database. Override get_db or pass a session factory.")
+
+    monkeypatch.setattr(database, "SessionLocal", refuse)
