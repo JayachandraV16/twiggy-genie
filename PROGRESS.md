@@ -1,6 +1,6 @@
 # Progress
 
-**Current step: 7. The code and tests are done (310 pass). The Inspector check is waiting for Jay.**
+**Current step: 9 (Genie agent loop, 9a and 9b done). Steps 7 and 8 are done. Live URL: https://twiggy-genie-o4j0.onrender.com (317 tests pass).**
 
 A step is done only when its check passes.
 
@@ -28,17 +28,20 @@ A step is done only when its check passes.
 - [x] 6. Sign-up, login, profile, `/api/eval/token`. Done on Mon 21: `auth.py`,
       `accounts.py` (72 tests), `deps.py`, `routes_auth.py`, `ratelimit.py` (43 tests).
       Checked on Neon too: eval token, bearer, signup, cookie.
-- [ ] 7. MCP server: the 8 required tools and `update_cart_item`. Code done on Tue 22:
+- [x] 7. MCP server: the 8 required tools and `update_cart_item`. Done on Tue 22:
       `mcp_server.py`, `main.py` (`create_app`, 401 gate), 22 MCP tests, SDK `mcp==2.4.0`.
-      A full order also ran on Neon through the SDK client.
-      Check: MCP Inspector places an order locally. (Jay runs this. Not done yet.)
-- [ ] 8. Deploy, with an uptime ping on `/health`.
-      Check: Inspector places an order on the live URL.
-      **Checkpoint: if this fails at the end of the 23rd, do nothing else first.**
+      Inspector placed an order locally (Jay).
+- [x] 8. Deploy, with an uptime ping on `/health`. Done on Wed 23: Render (Docker, Singapore,
+      free plan), Neon. Inspector placed an order on the live URL (Jay). UptimeRobot pings
+      `/health` every 5 minutes.
 
 ## Thu 24
 - [ ] 9. Genie agent loop, clarifying question, "yes" gate.
       Check: "make it two" and "swap the paneer" work.
+      Done so far (Wed 23): 9a gate (`agent/gate.py`, 56 tests), 9b loop (`agent/loop.py`,
+      `types.py`, `prompt.py`, 27 tests, fake LLM). 372 + 27 tests pass.
+      Next: 9c Groq adapter (`MockTransport` tests), 9d `chat_sessions` table, `tools.py` (loopback
+      to `/mcp`) and `/api/chat`, 9e Gemini adapter and fallback (waits for Jay's model ID and limits).
 
 ## Fri 25
 - [ ] 10. UI: login, profile, chat with tool trace, live cart, confirm, order status,
@@ -70,11 +73,28 @@ styling.
   signed token. Also from 6b: why the last `X-Forwarded-For` entry, why a bad bearer
   is not rescued by a cookie, why `SameSite=Lax`.
 
-- Step 7 questions are not asked yet. Topics: `ToolError` versus a crash, why stateless and JSON,
+- Step 9 questions (gate): why `on_user_message` cancels the preview on any non-yes message; why `check_place_order`
+  returns the arguments. Asked on Wed 23. Not answered yet.
+- Steps 7 and 8 questions are not asked yet. Also for step 8: why `RENDER` guards the production check.
+  Step 7 topics: `ToolError` versus a crash, why stateless and JSON,
   why the 401 gate and the tool both check the token, why `create_app()` is a function.
 
 ## Left for later
 Items that we skipped or decided to do later. Close each item when it is done.
+
+Found in step 9 (Claude must do):
+- [ ] Groq default model in `config.py` is `llama-3.3-70b-versatile`, which Groq retired. Change the default
+      to the model Jay checked (`openai/gpt-oss-120b`) and set it on Render.
+- [ ] Gemini model ID and limits: Jay checks in AI Studio. Do not start the Gemini adapter before this.
+- [ ] The history grows with every message. Trim or summarise it before it passes the model's context.
+- [ ] A reply of the model that claims "order placed" without a successful `place_order` is not caught by code.
+      Decide at step 11 whether the eval script should count it.
+- [ ] Rate limit the chat route (step 9d).
+
+Found in step 8 (Claude must do):
+- [ ] Check that the rate limiter sees the real client on the live URL (last `X-Forwarded-For` entry). Call `/api/eval/token` 11 times in a minute and expect a 429.
+- [ ] The Render free plan has 512 MB RAM and a cold start of about 50 seconds if the ping stops. Check that UptimeRobot stays green.
+- [ ] Docker build was only tested by Render. Test it locally when Docker Desktop is on.
 
 Jay must do:
 - [ ] Optional: make the `contains_injection` patterns less tied to the sample wording. Today
@@ -100,7 +120,7 @@ Claude must do:
       the answers under "Organiser answers".
 
 Found in step 7 (Claude must do):
-- [ ] Neon wakes slowly after idle. The first request took more than 5 seconds. A hidden test
+- [ ] (Render part solved by the UptimeRobot ping. Neon part is open.) Neon wakes slowly after idle. The first request took more than 5 seconds. A hidden test
       with a short timeout could fail on its first call. Options for step 8: a keep-warm ping
       on a separate route (not `/health`), or a longer Neon idle time. Decide with Jay.
 - [ ] The tools are plain `def` functions that use the sync database. They block the event loop
@@ -110,7 +130,7 @@ Found in step 7 (Claude must do):
       Desktop settings (step 13).
 
 Found in step 6 (Claude must do):
-- [ ] Refuse to start in production if `SECRET_KEY` is still the dev default.
+- [x] Refuse to start in production if `SECRET_KEY` is still the dev default. Done in step 8 (`check_production`).
 - [ ] Rate limit: use the last `X-Forwarded-For` entry (set by Render) as the client key.
       Check this on the live URL.
 - [ ] An API token never expires. Decide if tokens need an expiry or a revoke route.
