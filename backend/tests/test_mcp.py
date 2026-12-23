@@ -1,18 +1,11 @@
 """The MCP server, tested through a real HTTP server and the SDK's own client."""
 import asyncio
-import socket
-import threading
-import time
 
 import httpx2
 import pytest
-import uvicorn
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
-from sqlalchemy.orm import sessionmaker
 
-from app.config import settings
-from app.main import create_app
 from app.services import auth
 
 TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "update_cart_item", "view_cart",
@@ -20,31 +13,6 @@ TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "update_cart_item", "v
 REQUIRED = {"search_restaurants": set(), "get_menu": {"restaurant_id"}, "add_to_cart": {"dish_id"},
             "update_cart_item": {"dish_id", "quantity"}, "view_cart": set(), "preview_order": set(),
             "place_order": {"confirmation_id"}, "track_order": set(), "cancel_order": {"order_id"}}
-
-
-@pytest.fixture()
-def url(db, monkeypatch):
-    """A real server on localhost. Opening hours are not enforced, so the tests do not depend on the clock."""
-    monkeypatch.setattr(settings, "enforce_opening_hours", False)
-    app = create_app(sessionmaker(bind=db.get_bind(), expire_on_commit=False))
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    while not server.started:
-        time.sleep(0.02)
-    yield f"http://127.0.0.1:{port}/mcp"
-    server.should_exit = True
-    thread.join(5)
-
-
-@pytest.fixture()
-def token_for(db, make_user):
-    def make(**profile):
-        return auth.create_api_token(db, make_user(**profile))
-    return make
 
 
 def call(url, token, tool, args=None):

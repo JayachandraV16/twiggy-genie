@@ -41,7 +41,8 @@ A step is done only when its check passes.
       Done so far (Wed 23): 9a gate (`agent/gate.py`, 56 tests), 9b loop (`agent/loop.py`,
       `types.py`, `prompt.py`, 27 tests, fake LLM). 372 + 27 tests pass.
       9c Groq adapter done (`agent/groq_llm.py`, 33 tests, one real call worked). 432 tests pass.
-      Next: 9d `chat_sessions` table, `tools.py` (loopback
+      9d-1 tool bridge done (`agent/tools.py`, 10 tests on the real `/mcp`). 443 tests pass.
+      Next: 9d-2 (rest of 9d): `chat_sessions` table, `tools.py` (loopback
       to `/mcp`) and `/api/chat`, 9e Gemini adapter and fallback (waits for Jay's model ID and limits).
 
 ## Fri 25
@@ -84,6 +85,10 @@ styling.
 Items that we skipped or decided to do later. Close each item when it is done.
 
 Found in step 9 (Claude must do):
+- [ ] Check Groq on the live service. This needs the push of step 9 and the `/api/chat` route (9d-2).
+      Jay: `GROQ_API_KEY` and `GROQ_MODEL` are already set in Render.
+- [ ] One full test run stalled for more than 200 s once, then passed (25 s on two reruns). The tests that
+      start a real server thread (`url` fixture) are the suspect. If it happens again, find the test.
 - [x] Groq default model fixed in `config.py` and `.env.example` (`openai/gpt-oss-120b`).
 - [ ] Jay: change `GROQ_MODEL` in the local `.env` (it still names the retired model and beats the default).
       Add `GROQ_API_KEY`, `GROQ_MODEL` (and later the Gemini pair) in Render, Environment.

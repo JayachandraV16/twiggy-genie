@@ -1,13 +1,20 @@
 """Tests use a small in-memory database, never Neon."""
+import socket
+import threading
+import time
 from datetime import datetime
 
 import pytest
+import uvicorn
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app import models
+from app.config import settings
 from app.database import Base
+from app.main import create_app
+from app.services import auth
 from app.services.timeutil import IST
 
 NOON = datetime(2026, 12, 22, 12, 0, tzinfo=IST)  # all normal restaurants are open
@@ -82,3 +89,28 @@ def client(db):
     app.dependency_overrides[get_db] = lambda: db
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture()
+def url(db, monkeypatch):
+    """A real server on localhost. Opening hours are not enforced, so the tests do not depend on the clock."""
+    monkeypatch.setattr(settings, "enforce_opening_hours", False)
+    app = create_app(sessionmaker(bind=db.get_bind(), expire_on_commit=False))
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.02)
+    yield f"http://127.0.0.1:{port}/mcp"
+    server.should_exit = True
+    thread.join(5)
+
+
+@pytest.fixture()
+def token_for(db, make_user):
+    def make(**profile):
+        return auth.create_api_token(db, make_user(**profile))
+    return make

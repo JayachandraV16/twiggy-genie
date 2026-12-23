@@ -68,7 +68,7 @@ def create_app(session_factory=SessionLocal) -> FastAPI:
         """A rule blocked the action. The message says what was blocked and what to try."""
         return JSONResponse(status_code=400, content={"detail": str(error)})
 
-    @app.get("/health")
+    @app.api_route("/health", methods=["GET", "HEAD"])  # some uptime tools send HEAD
     def health():
         """Never touches the database, so uptime pings do not wake Neon."""
         return {"status": "ok"}
