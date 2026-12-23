@@ -12,8 +12,10 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+pysqlite:///./dev.db"
 
     # LLM settings (used from step 9)
-    gemini_model: str = "gemini-2.5-flash-lite"
-    groq_model: str = "llama-3.3-70b-versatile"
+    gemini_model: str = "gemini-2.5-flash-lite"  # Jay must confirm the exact ID (step 9e)
+    groq_model: str = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile was retired by Groq
+    gemini_api_key: str = ""
+    groq_api_key: str = ""
 
     # Signing key for short-lived Genie tokens (step 6). Must be set in production.
     secret_key: str = "dev-only-change-me"  # keep equal to DEV_SECRET below

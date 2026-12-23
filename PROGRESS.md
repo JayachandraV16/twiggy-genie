@@ -1,6 +1,6 @@
 # Progress
 
-**Current step: 9 (Genie agent loop, 9a and 9b done). Steps 7 and 8 are done. Live URL: https://twiggy-genie-o4j0.onrender.com (317 tests pass).**
+**Current step: 9 (Genie agent loop, 9a to 9c done). Steps 7 and 8 are done. Live URL: https://twiggy-genie-o4j0.onrender.com (317 tests pass).**
 
 A step is done only when its check passes.
 
@@ -40,7 +40,8 @@ A step is done only when its check passes.
       Check: "make it two" and "swap the paneer" work.
       Done so far (Wed 23): 9a gate (`agent/gate.py`, 56 tests), 9b loop (`agent/loop.py`,
       `types.py`, `prompt.py`, 27 tests, fake LLM). 372 + 27 tests pass.
-      Next: 9c Groq adapter (`MockTransport` tests), 9d `chat_sessions` table, `tools.py` (loopback
+      9c Groq adapter done (`agent/groq_llm.py`, 33 tests, one real call worked). 432 tests pass.
+      Next: 9d `chat_sessions` table, `tools.py` (loopback
       to `/mcp`) and `/api/chat`, 9e Gemini adapter and fallback (waits for Jay's model ID and limits).
 
 ## Fri 25
@@ -83,8 +84,9 @@ styling.
 Items that we skipped or decided to do later. Close each item when it is done.
 
 Found in step 9 (Claude must do):
-- [ ] Groq default model in `config.py` is `llama-3.3-70b-versatile`, which Groq retired. Change the default
-      to the model Jay checked (`openai/gpt-oss-120b`) and set it on Render.
+- [x] Groq default model fixed in `config.py` and `.env.example` (`openai/gpt-oss-120b`).
+- [ ] Jay: change `GROQ_MODEL` in the local `.env` (it still names the retired model and beats the default).
+      Add `GROQ_API_KEY`, `GROQ_MODEL` (and later the Gemini pair) in Render, Environment.
 - [ ] Gemini model ID and limits: Jay checks in AI Studio. Do not start the Gemini adapter before this.
 - [ ] The history grows with every message. Trim or summarise it before it passes the model's context.
 - [ ] A reply of the model that claims "order placed" without a successful `place_order` is not caught by code.
