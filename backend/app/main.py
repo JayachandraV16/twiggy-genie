@@ -1,10 +1,12 @@
 import json
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from mcp.server.transport_security import TransportSecuritySettings
 
+from app.config import check_production, settings
 from app.database import SessionLocal
 from app.mcp_server import build_mcp
 from app.routes_auth import router as auth_router
@@ -51,6 +53,7 @@ def create_app(session_factory=SessionLocal) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        check_production(settings, os.environ)  # fail at start, not on the first request
         async with mcp.session_manager.run():  # a mounted app's own lifespan does not run, so we start it
             yield
 

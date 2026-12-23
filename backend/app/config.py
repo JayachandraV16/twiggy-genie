@@ -16,12 +16,28 @@ class Settings(BaseSettings):
     groq_model: str = "llama-3.3-70b-versatile"
 
     # Signing key for short-lived Genie tokens (step 6). Must be set in production.
-    secret_key: str = "dev-only-change-me"
+    secret_key: str = "dev-only-change-me"  # keep equal to DEV_SECRET below
 
     # Opening-hours enforcement is a setting (see ARCHITECTURE.md "Open").
     enforce_opening_hours: bool = True
 
     model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
+
+
+DEV_SECRET = "dev-only-change-me"
+
+
+def check_production(s: Settings, env: dict) -> None:
+    """Refuse to start on Render with the dev secret or the SQLite fallback.
+
+    Render sets RENDER=true on every service. Anywhere else this does nothing.
+    """
+    if not env.get("RENDER"):
+        return
+    if s.secret_key == DEV_SECRET or len(s.secret_key) < 32:
+        raise RuntimeError("SECRET_KEY is missing or too short (use 32+ random characters).")
+    if s.database_url.startswith("sqlite"):
+        raise RuntimeError("DATABASE_URL is not set: refusing to use SQLite in production.")
 
 
 settings = Settings()
