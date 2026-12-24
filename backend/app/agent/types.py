@@ -2,7 +2,7 @@
 
 Message shapes (the only three):
   {"role": "user", "text": str}
-  {"role": "assistant", "text": str | None, "tool_calls": [{"id", "name", "args"}]}
+  {"role": "assistant", "text": str | None, "tool_calls": [{"id", "name", "args"}], "raw": {...} (optional)}
   {"role": "tool", "call_id": str, "name": str, "content": str, "is_error": bool}
 """
 import json
@@ -13,7 +13,15 @@ from app.agent.gate import Pending
 
 
 class LLMError(Exception):
-    """Every provider failed. The message is for the logs, not for the user."""
+    """A model call failed. The message is for the logs, not for the user.
+
+    `retryable` is True for a passing problem (timeout, network, 5xx, an empty or broken reply) and
+    False when trying again cannot help (quota, a bad key, a bad request, a blocked prompt).
+    """
+
+    def __init__(self, message: str, retryable: bool = False):
+        super().__init__(message)
+        self.retryable = retryable
 
 
 @dataclass
@@ -28,6 +36,7 @@ class LLMReply:
     text: str | None = None
     tool_calls: list[ToolCall] = field(default_factory=list)
     provider: str = ""
+    raw: dict | None = None  # the provider's own reply parts (Gemini thought signatures), replayed unchanged
 
 
 @dataclass
@@ -62,9 +71,12 @@ def user_msg(text: str) -> dict:
     return {"role": "user", "text": text}
 
 
-def assistant_msg(text: str | None, calls: list[ToolCall]) -> dict:
-    return {"role": "assistant", "text": text,
-            "tool_calls": [{"id": c.id, "name": c.name, "args": c.args} for c in calls]}
+def assistant_msg(text: str | None, calls: list[ToolCall], raw: dict | None = None) -> dict:
+    msg = {"role": "assistant", "text": text,
+           "tool_calls": [{"id": c.id, "name": c.name, "args": c.args} for c in calls]}
+    if raw is not None:
+        msg["raw"] = raw
+    return msg
 
 
 def tool_msg(call: ToolCall, result: ToolResult) -> dict:

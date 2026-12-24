@@ -122,7 +122,7 @@ def test_an_unsafe_error_code_is_dropped():
 def test_timeout():
     def handler(request):
         raise httpx2.ReadTimeout("slow", request=request)
-    assert failing(handler) == "groq: timeout"
+    assert failing(handler) == "groq: timeout (ReadTimeout)"
 
 
 def test_connection_error():
@@ -174,3 +174,31 @@ def test_key_is_not_in_repr_or_logs(caplog):
     assert KEY not in repr(llm) and KEY not in str(llm)
     gen(llm)
     assert KEY not in caplog.text
+
+
+@pytest.mark.parametrize("status, retryable", [(400, False), (401, False), (403, False), (404, False), (429, False), (500, True), (503, True)])
+def test_only_passing_http_problems_are_retryable(status, retryable):
+    with pytest.raises(LLMError) as info:
+        gen(make(lambda r: httpx2.Response(status, text="x")))
+    assert info.value.retryable is retryable
+
+
+def test_timeouts_and_network_errors_are_retryable():
+    def slow(request):
+        raise httpx2.ReadTimeout("slow", request=request)
+
+    def down(request):
+        raise httpx2.ConnectError("down", request=request)
+    for handler in (slow, down):
+        with pytest.raises(LLMError) as info:
+            gen(make(handler))
+        assert info.value.retryable is True
+
+
+def test_a_broken_reply_is_retryable_but_a_missing_key_is_not():
+    with pytest.raises(LLMError) as info:
+        gen(make(lambda r: httpx2.Response(200, text="not json")))
+    assert info.value.retryable is True
+    with pytest.raises(LLMError) as info:
+        gen(GroqLLM("", "m"))
+    assert info.value.retryable is False

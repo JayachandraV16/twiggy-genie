@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+pysqlite:///./dev.db"
 
     # LLM settings (used from step 9)
-    gemini_model: str = "gemini-2.5-flash-lite"  # Jay must confirm the exact ID (step 9e)
+    gemini_model: str = "gemini-3.5-flash-lite"  # free tier: 15 per minute, 500 per day. 3.1 timed out or gave 503 in 5 of 8 calls.
     groq_model: str = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile was retired by Groq
     # Where Genie reaches our own /mcp. Empty means http://127.0.0.1:$PORT/mcp (the loopback on Render).
     mcp_url: str = ""

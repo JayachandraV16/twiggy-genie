@@ -9,6 +9,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, field_validator
 
 from app.agent import store
+from app.agent.fallback_llm import FallbackLLM
+from app.agent.gemini_llm import GeminiLLM
 from app.agent.groq_llm import GroqLLM
 from app.agent.loop import run_turn
 from app.agent.tools import ToolsUnavailable, open_tools
@@ -41,9 +43,16 @@ class ChatBody(BaseModel):
         return value
 
 
+_llm = None
+
+
 def default_make_llm():
-    """The model client. Step 9e puts the Gemini-then-Groq fallback here."""
-    return GroqLLM(settings.groq_api_key, settings.groq_model)
+    """Gemini first, Groq as the backup. Built once, so the "skip a failed model" memory lasts across requests."""
+    global _llm
+    if _llm is None:
+        _llm = FallbackLLM(GeminiLLM(settings.gemini_api_key, settings.gemini_model),
+                           GroqLLM(settings.groq_api_key, settings.groq_model))
+    return _llm
 
 
 def default_mcp_url() -> str:

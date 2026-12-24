@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 from contextlib import asynccontextmanager
 
@@ -18,6 +19,12 @@ from app.services import auth
 from app.services.errors import RuleError
 
 MCP_PATH = "/mcp"
+
+_twiggy_log = logging.getLogger("twiggy")  # our own messages (model answers, failures) show in the server log
+if not _twiggy_log.handlers:
+    _twiggy_log.addHandler(logging.StreamHandler())
+    _twiggy_log.setLevel(logging.INFO)
+    _twiggy_log.propagate = False  # no second copy from the root logger
 
 
 class BearerGate:

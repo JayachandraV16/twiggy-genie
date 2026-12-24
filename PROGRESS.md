@@ -1,6 +1,6 @@
 # Progress
 
-**Current step: 9 (Genie agent loop, 9a to 9d done). Steps 7 and 8 are done. Live URL: https://twiggy-genie-o4j0.onrender.com (317 tests pass).**
+**Current step: 9 is done in code (563 tests pass). Jay must set the Gemini env vars on Render, push, then Claude runs the live check (9g). Live URL: https://twiggy-genie-o4j0.onrender.com**
 
 A step is done only when its check passes.
 
@@ -36,15 +36,14 @@ A step is done only when its check passes.
       `/health` every 5 minutes.
 
 ## Thu 24
-- [ ] 9. Genie agent loop, clarifying question, "yes" gate.
-      Check: "make it two" and "swap the paneer" work.
-      Done so far (Wed 23): 9a gate (`agent/gate.py`, 56 tests), 9b loop (`agent/loop.py`,
-      `types.py`, `prompt.py`, 27 tests, fake LLM). 372 + 27 tests pass.
-      9c Groq adapter done (`agent/groq_llm.py`, 33 tests, one real call worked). 432 tests pass.
-      9d-1 tool bridge done (`agent/tools.py`, 10 tests on the real `/mcp`). 443 tests pass.
-      9d-2 done: `chat_sessions`, `store.py`, `routes_chat.py`, 488 tests pass. Next: 9e (Gemini adapter and fallback, waits
-      for Jay's model ID and limits), then 9f (live check and the "make it two" check). Old plan text: `chat_sessions` table, `tools.py` (loopback
-      to `/mcp`) and `/api/chat`, 9e Gemini adapter and fallback (waits for Jay's model ID and limits).
+- [x] 9. Genie agent loop, clarifying question, "yes" gate. Done in code on Thu 24.
+      9a gate (56 tests), 9b loop (27), 9c Groq adapter (36), 9d tool bridge and chat route with saved
+      history, streaming and limits (`tools.py`, `store.py`, `routes_chat.py`), 9e Gemini adapter and fallback
+      (`gemini_llm.py`, `fallback_llm.py`). 563 tests pass.
+      Check ("make it two" and "swap the paneer"): passed on a local server with real Gemini and real Neon data
+      (Thu 24). Test users were deleted afterwards.
+- [ ] 9g. Same check on the live Render URL. Needs: Jay sets `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.5-flash-lite`
+      on Render and pushes. Claude runs one short check and deletes the test user.
 
 ## Fri 25
 - [ ] 10. UI: login, profile, chat with tool trace, live cart, confirm, order status,
@@ -76,6 +75,8 @@ styling.
   signed token. Also from 6b: why the last `X-Forwarded-For` entry, why a bad bearer
   is not rescued by a cookie, why `SameSite=Lax`.
 
+- Step 9 questions (store and route): why the route loads the session before it returns the stream; why the busy mark is a timestamp
+  that expires. Asked on Wed 23. Not answered yet.
 - Step 9 questions (gate): why `on_user_message` cancels the preview on any non-yes message; why `check_place_order`
   returns the arguments. Asked on Wed 23. Not answered yet.
 - Steps 7 and 8 questions are not asked yet. Also for step 8: why `RENDER` guards the production check.
@@ -86,20 +87,25 @@ styling.
 Items that we skipped or decided to do later. Close each item when it is done.
 
 Found in step 9 (Claude must do):
-- [ ] Check Groq on the live service. This needs the push of step 9 and the `/api/chat` route (9d-2).
-      Jay: `GROQ_API_KEY` and `GROQ_MODEL` are already set in Render.
+- [x] Groq on the live service: one real chat turn worked on Thu 24 (search tool call, streamed, saved).
+- [ ] Jay: set `GEMINI_MODEL=gemini-3.5-flash-lite` in the local `.env` (it names `gemini-2.5-flash-lite`, which now
+      returns 404, and it beats the code default). Add `GEMINI_API_KEY` and `GEMINI_MODEL` on Render.
+- [ ] Groq limits are lower than the console showed: the response headers say 8,000 tokens a minute and 100 requests
+      a day. Groq is only a thin backup (about 2 model calls a minute). If Gemini is down, Genie slows down or says it
+      cannot answer. The eval script (step 11) must not run many intents at once.
+- [ ] Gemini 3.5 Flash-Lite is a free-tier model with 15 requests a minute and 500 a day. The eval script must stay
+      under this. Check the day count in AI Studio before a big run.
+- [ ] Idea, only if needed: send the model shorter search results (about 11 dishes with all fields use many tokens).
 - [ ] One full test run stalled for more than 200 s once, then passed (25 s on two reruns). The tests that
       start a real server thread (`url` fixture) are the suspect. If it happens again, find the test.
 - [x] Groq default model fixed in `config.py` and `.env.example` (`openai/gpt-oss-120b`).
-- [ ] Jay: change `GROQ_MODEL` in the local `.env` (it still names the retired model and beats the default).
-      Add `GROQ_API_KEY`, `GROQ_MODEL` (and later the Gemini pair) in Render, Environment.
-- [ ] Gemini model ID and limits: Jay checks in AI Studio. Do not start the Gemini adapter before this.
+- [x] `GROQ_MODEL` is fixed in the local `.env` and on Render.
+- [x] Gemini model and limits: measured on Thu 24 (2.5 gives 404; 3.1 fails in 5 of 8 calls; 3.5 worked 8 of 8).
 - [x] History size: `store.trim` keeps the last 60 messages, cut at a user message (step 9d-2).
-- [ ] Jay: create the `chat_sessions` table on Neon: from `backend`, run `..\.venv\Scripts\python -m app.seed`
-      (it only adds missing tables and loads the data again without duplicates). Do it before the chat route is used live.
+- [x] `chat_sessions` table exists on Neon (Jay ran the seed on Thu 24).
 - [ ] The "one turn at a time" lock and the rate limits live in the memory of one process. This is fine for one
       Render instance. Check this again if we ever run two.
-- [ ] The cleanup script must also delete `chat_sessions` rows before it deletes users.
+- [x] The cleanup script deletes `chat_sessions` rows before users (the script is in the scratchpad, not in the repo).
 - [ ] `/api/chat` has no cap on the total size of a conversation per day. The per-user and per-address limits are the only
       cost guard (20 and 60 per minute).
 - [ ] A reply of the model that claims "order placed" without a successful `place_order` is not caught by code.

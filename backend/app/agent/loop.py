@@ -1,4 +1,5 @@
 """The agent loop: model -> tools -> model, with a call limit and the confirmation gate."""
+import logging
 from collections.abc import AsyncIterator
 from datetime import datetime
 
@@ -6,6 +7,8 @@ from app.agent import gate
 from app.agent.prompt import SYSTEM_PROMPT
 from app.agent.types import (LLM, Event, LLMError, Session, ToolCall, ToolResult, ToolRunner,
                              assistant_msg, tool_msg, user_msg)
+
+log = logging.getLogger("twiggy.agent")
 
 MAX_TOOL_CALLS = 8
 
@@ -26,12 +29,13 @@ async def run_turn(llm: LLM, tools: ToolRunner, session: Session, user_text: str
         # At the limit the model gets no tools, so it can only answer in text.
         try:
             reply = await llm.generate(session.messages, tool_specs if used < max_calls else [], SYSTEM_PROMPT)
-        except LLMError:
+        except LLMError as error:
+            log.warning("no model could answer: %s", error)  # the text has a status and a short code, never a key
             session.messages.append(assistant_msg(LLM_DOWN_TEXT, []))
             yield Event("error", {"text": LLM_DOWN_TEXT})
             return
 
-        session.messages.append(assistant_msg(reply.text, reply.tool_calls))
+        session.messages.append(assistant_msg(reply.text, reply.tool_calls, reply.raw))
         if reply.text:
             yield Event("text", {"text": reply.text, "provider": reply.provider})
         if not reply.tool_calls:

@@ -38,12 +38,12 @@ class GroqLLM:
             else:
                 async with httpx2.AsyncClient() as client:
                     response = await client.post(URL, json=body, headers=headers, timeout=self._timeout)
-        except httpx2.TimeoutException:
-            raise LLMError("groq: timeout") from None
+        except httpx2.TimeoutException as error:
+            raise LLMError(f"groq: timeout ({type(error).__name__})", retryable=True) from None
         except httpx2.HTTPError as error:
-            raise LLMError(f"groq: network error ({type(error).__name__})") from None
+            raise LLMError(f"groq: network error ({type(error).__name__})", retryable=True) from None
         if response.status_code != 200:
-            raise LLMError(f"groq: HTTP {response.status_code}{_error_code(response)}")
+            raise LLMError(f"groq: HTTP {response.status_code}{_error_code(response)}", retryable=response.status_code >= 500)
         return from_groq_response(response)
 
 
@@ -74,9 +74,9 @@ def from_groq_response(response: httpx2.Response) -> LLMReply:
     try:
         message = response.json()["choices"][0]["message"]
     except (ValueError, KeyError, IndexError, TypeError):
-        raise LLMError("groq: invalid response") from None
+        raise LLMError("groq: invalid response", retryable=True) from None
     if not isinstance(message, dict):
-        raise LLMError("groq: invalid response")
+        raise LLMError("groq: invalid response", retryable=True)
     text = message.get("content")
     text = text.strip() if isinstance(text, str) and text.strip() else None
     calls = []
@@ -86,12 +86,12 @@ def from_groq_response(response: httpx2.Response) -> LLMReply:
             name = function["name"]
             args = json.loads(function.get("arguments") or "{}")
         except (KeyError, TypeError, ValueError):
-            raise LLMError("groq: invalid tool call") from None
+            raise LLMError("groq: invalid tool call", retryable=True) from None
         if not isinstance(name, str) or not name or not isinstance(args, dict):
-            raise LLMError("groq: invalid tool call")
+            raise LLMError("groq: invalid tool call", retryable=True)
         calls.append(ToolCall(id=str(raw.get("id") or f"call_{i}"), name=name, args=args))
     if text is None and not calls:
-        raise LLMError("groq: empty reply")
+        raise LLMError("groq: empty reply", retryable=True)
     return LLMReply(text=text, tool_calls=calls, provider="groq")
 
 

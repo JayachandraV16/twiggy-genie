@@ -260,3 +260,17 @@ def test_high_value_needs_a_second_yes_through_the_loop():
     assert "place_order" not in [c[0] for c in tools.calls]
     run(FakeLLM(call("place_order"), say("Placed")), tools, s, "yes")
     assert tools.calls[-1] == ("place_order", {"confirmation_id": "cf_real", "confirm_high_value": True})
+
+
+# ---- the provider's raw parts are kept in the history ----------------------------------------
+
+def test_raw_parts_of_a_reply_are_saved_in_the_history_and_survive_json():
+    import json
+
+    raw = {"provider": "gemini", "parts": [{"functionCall": {"name": "view_cart", "args": {}}, "thoughtSignature": "SIG"}]}
+    s = Session()
+    llm = FakeLLM(LLMReply(tool_calls=[ToolCall("c1", "view_cart", {})], provider="gemini", raw=raw), say("Empty"))
+    run(llm, FakeTools(), s, "cart?")
+    assert s.messages[1]["raw"] == raw and "raw" not in s.messages[3]
+    assert json.loads(json.dumps(s.messages)) == s.messages  # it can be stored as JSON
+    assert llm.seen[1][1]["raw"] == raw  # and the next model call receives it
