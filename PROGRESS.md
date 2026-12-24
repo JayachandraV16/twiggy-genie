@@ -49,7 +49,12 @@ A step is done only when its check passes.
       streaming. Add the UI to the Dockerfile. Deploy again.
       10a REST routes for cart and orders: done (`routes_commerce.py`, 37 tests).
       10b serve `frontend/dist` from FastAPI: done (`frontend.py`, 10 tests).
-      Next: 10c the React app (Jay must approve the npm packages first), 10d Dockerfile build stage, 10e deploy and check.
+      10c the React app: done in code (Jay approved 4 npm packages: react, react-dom, vite, @vitejs/plugin-react, all pinned).
+      `frontend/src`: login and sign-up, profile, streaming chat, tool trace, live cart, confirm card, order status.
+      26 `npm test` tests for the stream parser, the Markdown reader and the message logic. Checked in headless Chrome on a
+      scratch SQLite database with real Gemini (sign-up, order, "yes but make it two", yes button, cancel, reload).
+      10d Dockerfile has a Node build stage: written, NOT built locally (Docker Desktop was off). Render will build it.
+      Next: 10e push, deploy, check on the live URL (incognito), then mobile layout check.
 
 ## Sat 26
 - [ ] 11. Eval script for 25 or more intents. Put the results in the README.
@@ -118,7 +123,7 @@ Found in step 9 (Claude must do):
 Found in step 8 (Claude must do):
 - [ ] Check that the rate limiter sees the real client on the live URL (last `X-Forwarded-For` entry). Call `/api/eval/token` 11 times in a minute and expect a 429.
 - [ ] The Render free plan has 512 MB RAM and a cold start of about 50 seconds if the ping stops. Check that UptimeRobot stays green.
-- [ ] Docker build was only tested by Render. Test it locally when Docker Desktop is on.
+- [ ] Docker build was only tested by Render (the new Node stage too). Test it locally when Docker Desktop is on.
 
 Jay must do:
 - [ ] Optional: make the `contains_injection` patterns less tied to the sample wording. Today
@@ -180,6 +185,10 @@ Design choices that we made without a rule in the brief. Check each one again at
   every dish and marks each one `allowed` or blocked, with the reason.
 - `search_restaurants` searches the user's profile city. It has no city argument.
 - A profile `default_budget` blocks `preview_order` unless the call states a higher `max_total`.
+
+- Step 10 UI notes: one blank page appeared once in headless Chrome during a test (cause not found; 3 later runs were
+  clean). Watch for it on the live URL. `GET /api/orders/latest` answers 400 for a user with no order; the UI treats it as
+  "no orders yet". The UI polls the order every 15 s only while the order is moving.
 
 ## Eval failures and fixes
 (For each failure: input, what went wrong, why, the fix, result on rerun.)
