@@ -12,7 +12,9 @@ from app.database import SessionLocal
 from app.mcp_server import build_mcp
 from app.agent.tools import open_tools
 from app.routes_auth import router as auth_router
+from app.frontend import DEFAULT_DIST, mount_frontend
 from app.routes_chat import default_make_llm, default_mcp_url
+from app.routes_commerce import router as commerce_router
 from app.routes_chat import router as chat_router
 from app.routes_catalog import router as catalog_router
 from app.services import auth
@@ -52,7 +54,7 @@ class BearerGate:
         await self.app(scope, receive, send)
 
 
-def create_app(session_factory=SessionLocal) -> FastAPI:
+def create_app(session_factory=SessionLocal, frontend_dist=DEFAULT_DIST) -> FastAPI:
     """A new app each call, because an MCP session manager can only be started once."""
     mcp = build_mcp(session_factory)
     # stateless + JSON: no session ids to lose on a restart, plain JSON replies.
@@ -70,6 +72,7 @@ def create_app(session_factory=SessionLocal) -> FastAPI:
     app = FastAPI(title="Twiggy Genie", lifespan=lifespan)
     app.include_router(catalog_router)
     app.include_router(auth_router)
+    app.include_router(commerce_router)
     app.include_router(chat_router)
     # Parts the chat route uses. Tests replace them with fakes.
     app.state.session_factory = session_factory
@@ -90,6 +93,7 @@ def create_app(session_factory=SessionLocal) -> FastAPI:
         """Never touches the database, so uptime pings do not wake Neon."""
         return {"status": "ok"}
 
+    mount_frontend(app, frontend_dist)  # last: the web page answers only what nothing else answered
     return app
 
 

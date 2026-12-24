@@ -1,6 +1,6 @@
 # Progress
 
-**Current step: 9 is done in code (563 tests pass). Jay must set the Gemini env vars on Render, push, then Claude runs the live check (9g). Live URL: https://twiggy-genie-o4j0.onrender.com**
+**Current step: 10 (UI). Step 9 is done and checked on the live URL. 610 tests pass. Live URL: https://twiggy-genie-o4j0.onrender.com**
 
 A step is done only when its check passes.
 
@@ -42,12 +42,14 @@ A step is done only when its check passes.
       (`gemini_llm.py`, `fallback_llm.py`). 563 tests pass.
       Check ("make it two" and "swap the paneer"): passed on a local server with real Gemini and real Neon data
       (Thu 24). Test users were deleted afterwards.
-- [ ] 9g. Same check on the live Render URL. Needs: Jay sets `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.5-flash-lite`
-      on Render and pushes. Claude runs one short check and deletes the test user.
+- [x] 9g. Live check on Render done on Thu 24: Gemini answered; "make it two" and "yes" worked; one order placed and deleted.
 
 ## Fri 25
 - [ ] 10. UI: login, profile, chat with tool trace, live cart, confirm, order status,
       streaming. Add the UI to the Dockerfile. Deploy again.
+      10a REST routes for cart and orders: done (`routes_commerce.py`, 37 tests).
+      10b serve `frontend/dist` from FastAPI: done (`frontend.py`, 10 tests).
+      Next: 10c the React app (Jay must approve the npm packages first), 10d Dockerfile build stage, 10e deploy and check.
 
 ## Sat 26
 - [ ] 11. Eval script for 25 or more intents. Put the results in the README.
@@ -88,6 +90,7 @@ Items that we skipped or decided to do later. Close each item when it is done.
 
 Found in step 9 (Claude must do):
 - [x] Groq on the live service: one real chat turn worked on Thu 24 (search tool call, streamed, saved).
+- [x] Render has the Gemini key and model (checked live).
 - [ ] Jay: set `GEMINI_MODEL=gemini-3.5-flash-lite` in the local `.env` (it names `gemini-2.5-flash-lite`, which now
       returns 404, and it beats the code default). Add `GEMINI_API_KEY` and `GEMINI_MODEL` on Render.
 - [ ] Groq limits are lower than the console showed: the response headers say 8,000 tokens a minute and 100 requests
@@ -131,8 +134,7 @@ Claude must do:
 - [x] Run the whole flow on Neon. Done on Tue 22 through the MCP client: search, menu, cart,
       preview, place, place twice (refused), track, cancel. The row lock worked on Postgres.
 - [ ] Test the race guard on `place_order` with two real parallel requests (needs Postgres).
-- [ ] REST routes for cart, preview, place, track and cancel. Only search and menu have
-      REST routes today. The commerce API (15 points) needs them. Add them after step 6.
+- [x] REST routes for cart, preview, place, track and cancel (step 10a). Not pushed yet.
 - [ ] Rate limits on `/api/eval/token` and chat (step 6 and step 9).
 - [ ] The README needs: setup, test logins, how to get a test token, feature status.
 - [ ] Check the ASD-STE100 wording of the four docs with the official checker, or accept
