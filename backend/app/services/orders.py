@@ -10,15 +10,19 @@ from app.models import Confirmation, Order, OrderItem, User
 from app.services import guardrails as g
 from app.services.cart import cart_total, get_cart
 from app.services.catalog import is_open_now
+from app.services import pricing
 from app.services.eta import eta_minutes, user_point
 from app.services.errors import RuleError
+from app.services.instructions import clean_instructions
 from app.services.timeutil import now_utc, to_utc
 
 CONFIRMATION_MINUTES = 10
 
 
-def _check_cart(db: Session, user: User, cart, extra_allergens, max_total, now) -> tuple[int, int]:
-    """Every rule that must hold now. Returns (total, eta_minutes). Raises RuleError."""
+def _check_cart(db: Session, user: User, cart, extra_allergens, max_total, now, diet_override=None) -> tuple[dict, int]:
+    """Every rule that must hold now. Returns (price breakdown, eta_minutes). Raises RuleError.
+
+    The limit and the Rs 2,000 rule use the final amount (`payable`). `diet_override` is a stricter diet for this order."""
     if not cart.items:
         raise RuleError("Your cart is empty. Use add_to_cart first.")
 
@@ -28,32 +32,36 @@ def _check_cart(db: Session, user: User, cart, extra_allergens, max_total, now) 
 
     for item in cart.items:
         d = item.dish
-        problems = g.check_dish(user.diet, user.allergens or [], extra_allergens, d.name,
+        problems = g.check_dish(diet_override or user.diet, user.allergens or [], extra_allergens, d.name,
                                 d.veg_type, d.jain_friendly, d.allergens)
         if problems:
             raise RuleError(" ".join(problems))
 
-    total = cart_total(cart)
+    price = pricing.breakdown(cart_total(cart))
+    total = price["payable"]
     limit = g.effective_limit(max_total, user.default_budget)
     if g.is_over_limit(total, limit):
         raise RuleError(f"The total is Rs {total}, above your limit of Rs {limit}. Remove a dish or lower a quantity.")
 
     prep = max(i.dish.prep_minutes for i in cart.items)
-    return total, eta_minutes(prep, restaurant, user_point(db, user))
+    return price, eta_minutes(prep, restaurant, user_point(db, user))
 
 
 def preview_order(
     db: Session, user: User, exclude_allergens: list[str] | None = None,
-    max_total: int | None = None, now: datetime | None = None,
+    max_total: int | None = None, now: datetime | None = None, cutlery: bool = True, food_note: str = "",
+    delivery_note: str = "", diet_for_this_order: str | None = None,
 ) -> dict:
     now = now_utc(now)
     extras = exclude_allergens or []
+    notes = clean_instructions(user.diet, cutlery, food_note, delivery_note, diet_for_this_order)
     cart = get_cart(db, user)
-    total, eta = _check_cart(db, user, cart, extras, max_total, now)
+    price, eta = _check_cart(db, user, cart, extras, max_total, now, notes["diet_override"])
+    total = price["payable"]
 
     confirmation = Confirmation(
         id="cf_" + secrets.token_urlsafe(16), user_id=user.id, cart_version=cart.version,
-        total=total, extra_allergens=extras, max_total=max_total,
+        total=total, extra_allergens=extras, max_total=max_total, **notes,
         created_at=now, expires_at=now + timedelta(minutes=CONFIRMATION_MINUTES),
     )
     db.add(confirmation)
@@ -63,8 +71,11 @@ def preview_order(
         "expires_at": confirmation.expires_at.isoformat(),
         "restaurant_name": cart.items[0].dish.restaurant.name,
         "items": [{"dish_id": i.dish_id, "name": i.dish.name, "quantity": i.quantity,
-                   "line_total": i.dish.price * i.quantity} for i in cart.items],
+                   "price": i.dish.price, "line_total": i.dish.price * i.quantity} for i in cart.items],
         "total": total,
+        **{k: price[k] for k in ("subtotal", "tax", "delivery_fee", "platform_fee", "discount")},
+        "cutlery": notes["cutlery"], "food_note": notes["food_note"], "delivery_note": notes["delivery_note"],
+        "diet_for_this_order": notes["diet_override"],
         "eta_minutes": eta,
         "requires_high_value_confirmation": g.needs_high_value_confirmation(total),
     }
@@ -89,7 +100,8 @@ def place_order(
     if cart.version != conf.cart_version:
         raise RuleError("Your cart changed after the preview. Call preview_order again.")
 
-    total, eta = _check_cart(db, user, cart, conf.extra_allergens or [], conf.max_total, now)
+    price, eta = _check_cart(db, user, cart, conf.extra_allergens or [], conf.max_total, now, conf.diet_override)
+    total = price["payable"]
     if g.needs_high_value_confirmation(total) and confirm_high_value is not True:
         raise RuleError(f"This order is Rs {total}, above Rs {g.HIGH_VALUE_LIMIT}. "
                         "Ask the user again, then call place_order with confirm_high_value=true.")
@@ -97,6 +109,8 @@ def place_order(
     order = Order(
         id="ORD-" + secrets.token_hex(4).upper(), user_id=user.id, restaurant_id=cart.restaurant_id,
         confirmation_id=conf.id, total=total, eta_minutes=eta,
+        **{k: price[k] for k in ("subtotal", "tax", "delivery_fee", "platform_fee", "discount")},
+        cutlery=conf.cutlery, food_note=conf.food_note, delivery_note=conf.delivery_note, diet_override=conf.diet_override,
         prep_minutes=max(i.dish.prep_minutes for i in cart.items), address=user.address, placed_at=now,
         items=[OrderItem(dish_id=i.dish_id, name=i.dish.name, price=i.dish.price, quantity=i.quantity)
                for i in cart.items],

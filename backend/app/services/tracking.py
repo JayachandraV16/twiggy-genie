@@ -59,6 +59,10 @@ def track_order(db: Session, user: User, order_id: str | None = None, now: datet
         "eta_minutes": order.eta_minutes,
         "minutes_remaining": 0 if status in ("DELIVERED", "CANCELLED") else max(0, round(order.eta_minutes - elapsed)),
         "total": order.total,
+        "subtotal": order.subtotal or sum(i.price * i.quantity for i in order.items),  # old rows have 0
+        "tax": order.tax, "delivery_fee": order.delivery_fee, "platform_fee": order.platform_fee, "discount": order.discount,
+        "cutlery": order.cutlery, "food_note": order.food_note, "delivery_note": order.delivery_note,
+        "diet_for_this_order": order.diet_override,
         "restaurant_id": order.restaurant_id,
         "items": [{"name": i.name, "quantity": i.quantity, "price": i.price} for i in order.items],
         "can_cancel": status in CANCELLABLE,

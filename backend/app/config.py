@@ -20,7 +20,12 @@ class Settings(BaseSettings):
     # A model that is not listed is not tracked (the reactive skip after a 429 still protects it). Add the others
     # when their limits are known. We stay under 80% of a limit when another model is free.
     gemini_limits: str = "gemini-3.5-flash-lite=15/500,gemini-3.1-flash-lite=15/500"
-    groq_model: str = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile was retired by Groq
+    groq_model: str = "openai/gpt-oss-120b"
+    # What an order costs on top of the dishes. All 0 for now (Jay's decision on Fri 25 Dec): payable = the item sum.
+    gst_percent: float = 0
+    delivery_fee: int = 0
+    platform_fee: int = 0
+    discount_percent: float = 0  # llama-3.3-70b-versatile was retired by Groq
     # Where Genie reaches our own /mcp. Empty means http://127.0.0.1:$PORT/mcp (the loopback on Render).
     mcp_url: str = ""
     gemini_api_key: str = ""

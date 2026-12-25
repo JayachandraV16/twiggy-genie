@@ -84,10 +84,27 @@ class PreviewItem(BaseModel):
     dish_id: str
     name: str
     quantity: int
+    price: int = Field(description="Price of one portion")
     line_total: int
 
 
-class PreviewOutput(BaseModel):
+class PriceBreakdown(BaseModel):
+    """The whole price. `total` is subtotal + tax + delivery_fee + platform_fee - discount, the final amount."""
+    subtotal: int = Field(description="The dishes only")
+    tax: int = 0
+    delivery_fee: int = 0
+    platform_fee: int = 0
+    discount: int = 0
+
+
+class OrderInstructions(BaseModel):
+    cutlery: bool = True
+    food_note: str = ""
+    delivery_note: str = ""
+    diet_for_this_order: str | None = None
+
+
+class PreviewOutput(PriceBreakdown, OrderInstructions):
     confirmation_id: str = Field(description="Pass this to place_order. Valid 10 minutes, single use")
     expires_at: str
     restaurant_name: str
@@ -110,7 +127,7 @@ class TrackItem(BaseModel):
     price: int
 
 
-class TrackOutput(BaseModel):
+class TrackOutput(PriceBreakdown, OrderInstructions):
     order_id: str
     status: str = Field(description="PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED or CANCELLED")
     eta_minutes: int
@@ -203,9 +220,17 @@ def build_mcp(session_factory: Callable[[], Session]) -> MCPServer:
         return run(ctx, lambda db, user: CartOutput(**cart.view_cart(db, user)))
 
     @mcp.tool()
-    def preview_order(ctx: Context, exclude_allergens: Allergens = None, max_total: MaxTotal = None) -> PreviewOutput:
-        """Check the cart and get a confirmation_id. This does NOT place the order. Show the result to the user."""
-        return run(ctx, lambda db, user: PreviewOutput(**orders.preview_order(db, user, exclude_allergens, max_total)))
+    def preview_order(
+        ctx: Context, exclude_allergens: Allergens = None, max_total: MaxTotal = None,
+        cutlery: Annotated[bool, Field(strict=True, description="False if the user wants no cutlery")] = True,
+        food_note: Annotated[str, Field(description="A note for the kitchen, such as less spicy. At most 200 characters")] = "",
+        delivery_note: Annotated[str, Field(description="A note for the rider, such as call on arrival. At most 200 characters")] = "",
+        diet_for_this_order: Annotated[str | None, Field(description="A diet for this order only. It can only be as strict as the profile diet or stricter (veg, jain)")] = None,
+    ) -> PreviewOutput:
+        """Check the cart and get a confirmation_id. This does NOT place the order. Show the result to the user,
+        with the price breakdown and the instructions. `total` is the final amount."""
+        return run(ctx, lambda db, user: PreviewOutput(**orders.preview_order(
+            db, user, exclude_allergens, max_total, None, cutlery, food_note, delivery_note, diet_for_this_order)))
 
     @mcp.tool()
     def place_order(

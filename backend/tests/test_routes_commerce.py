@@ -167,3 +167,86 @@ def test_the_web_cookie_works_too(client):
     client.post("/api/auth/signup", json={"email": "c@example.com", "password": "longenough1", "city": "Bengaluru", "diet": "veg"})
     assert client.get("/api/cart").status_code == 200
     assert add(client, {}).status_code == 200
+
+
+# ---- price breakdown and instructions over REST ----------------------------------------------
+
+def test_preview_has_the_breakdown_the_prices_and_default_instructions(client):
+    h = user(client)
+    add(client, h, "D1", 2)
+    p = preview(client, h).json()
+    assert (p["subtotal"], p["tax"], p["delivery_fee"], p["platform_fee"], p["discount"], p["total"]) == (300, 0, 0, 0, 0, 300)
+    assert p["items"][0]["price"] == 150 and p["cutlery"] is True and p["food_note"] == "" and p["diet_for_this_order"] is None
+
+
+def test_instructions_travel_from_preview_to_the_order(client):
+    h = user(client)
+    add(client, h, "D1")
+    p = preview(client, h, cutlery=False, food_note="less spicy", delivery_note="leave at the door").json()
+    assert p["cutlery"] is False and p["delivery_note"] == "leave at the door"
+    placed = client.post("/api/orders", json={"confirmation_id": p["confirmation_id"]}, headers=h)
+    assert placed.status_code == 201
+    t = client.get("/api/orders/latest", headers=h).json()
+    assert (t["cutlery"], t["food_note"], t["delivery_note"]) == (False, "less spicy", "leave at the door")
+    assert t["subtotal"] == 150 and t["total"] == 150
+
+
+@pytest.mark.parametrize("body", [
+    {"cutlery": "no"}, {"cutlery": 0}, {"food_note": 5}, {"delivery_note": ["a"]}, {"diet_for_this_order": 3},
+])
+def test_wrong_types_in_instructions_are_422(client, body):
+    h = user(client)
+    add(client, h)
+    assert preview(client, h, **body).status_code == 422
+
+
+@pytest.mark.parametrize("body,text", [
+    ({"food_note": "x" * 201}, "too long"), ({"diet_for_this_order": "carnivore"}, "one of"),
+])
+def test_bad_instruction_values_are_400_with_a_reason(client, body, text):
+    h = user(client)
+    add(client, h)
+    r = preview(client, h, **body)
+    assert r.status_code == 400 and text in r.json()["detail"]
+
+
+def test_a_looser_diet_for_one_order_is_refused(client):
+    h = user(client, diet="veg")
+    add(client, h)
+    r = preview(client, h, diet_for_this_order="nonveg")
+    assert r.status_code == 400 and "as strict" in r.json()["detail"]
+
+
+# ---- browse: the logged-in search and menu (for the manual ordering screen) -------------------
+
+def test_browse_needs_a_login(client):
+    assert client.get("/api/browse").status_code == 401
+    assert client.get("/api/browse/menu/RA").status_code == 401
+
+
+def test_browse_hides_dishes_that_break_the_users_diet_and_allergens(client):
+    h = user(client, diet="veg", allergens=["peanut"])
+    ids = {d["dish_id"] for d in client.get("/api/browse", headers=h).json()["dishes"]}
+    assert "D1" in ids and "D2" not in ids and "D3" not in ids  # D2 has peanut, D3 is chicken
+
+
+def test_browse_filters_work_and_bad_values_are_422(client):
+    h = user(client, diet="nonveg")
+    r = client.get("/api/browse", params={"max_price": 150}, headers=h).json()
+    assert r["count"] == len(r["dishes"]) and all(d["price"] <= 150 for d in r["dishes"])
+    assert client.get("/api/browse", params={"max_price": "cheap"}, headers=h).status_code == 422
+    assert client.get("/api/browse", params={"min_rating": 9}, headers=h).status_code == 422
+
+
+def test_the_menu_marks_blocked_dishes_with_a_reason(client):
+    h = user(client, diet="veg", allergens=["peanut"])
+    menu = client.get("/api/browse/menu/RA", headers=h).json()
+    by_id = {d["dish_id"]: d for d in menu["dishes"]}
+    assert by_id["D1"]["allowed"] is True
+    assert by_id["D2"]["allowed"] is False and "peanut" in by_id["D2"]["blocked_reason"]
+    assert by_id["D3"]["allowed"] is False and "veg" in by_id["D3"]["blocked_reason"]
+
+
+def test_an_unknown_restaurant_is_404(client):
+    h = user(client)
+    assert client.get("/api/browse/menu/NOPE", headers=h).status_code == 404

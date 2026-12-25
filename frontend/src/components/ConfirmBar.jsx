@@ -1,4 +1,4 @@
-import { rupees } from '../lib/format.js'
+import Summary from './Summary.jsx'
 
 // Shown while the server is waiting for the user's yes. The buttons only send the words "yes" or "no":
 // the order is still placed by the server, after it has seen the preview and a plain yes.
@@ -9,9 +9,9 @@ export default function ConfirmBar({ preview, disabled, onAnswer }) {
         <>
           <div className="confirm-head">
             <strong>{preview.restaurant_name}</strong>
-            <span>{rupees(preview.total)} · about {preview.eta_minutes} min</span>
+            <span className="muted">about {preview.eta_minutes} min</span>
           </div>
-          <ul>{preview.items.map((it) => <li key={it.dish_id}>{it.quantity} × {it.name} <span className="muted">{rupees(it.line_total)}</span></li>)}</ul>
+          <Summary items={preview.items} price={preview} total={preview.total} notes={preview} />
           {preview.requires_high_value_confirmation && (
             <div className="warn">This order is above ₹2,000, so Genie will ask you to confirm twice.</div>
           )}

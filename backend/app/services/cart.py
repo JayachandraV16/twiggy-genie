@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Cart, CartItem, Dish, User
 from app.services import guardrails as g
+from app.services import pricing
 from app.services.catalog import is_open_now
 from app.services.errors import RuleError
 
@@ -59,7 +60,7 @@ def add_to_cart(
     if not g.is_valid_quantity(new_quantity):
         raise RuleError(f"That would make {new_quantity} of {dish.name}; the most allowed is {g.MAX_QUANTITY}.")
 
-    new_total = cart_total(cart) + dish.price * quantity
+    new_total = pricing.payable(cart_total(cart) + dish.price * quantity)  # the final amount, as the order will be checked
     if g.is_over_limit(new_total, max_total):
         raise RuleError(
             f"Adding {dish.name} makes the total Rs {new_total}, above your limit of Rs {max_total}. "

@@ -20,8 +20,10 @@ layer. Because of this, each client gets the same checks. The model is not trust
 |---|---|
 | Diet | veg: `veg` dishes. jain: `veg` and `jain_friendly` dishes. eggetarian: `veg` or `egg` dishes. nonveg: all dishes. |
 | Allergens | A dish must not share an allergen with the profile or with the extra list of this order. |
-| Budget | A limit that is stated for an order is hard. The profile budget is only a default. |
-| High value | A total above ₹2,000 needs a second, explicit confirmation. |
+| Budget | A limit that is stated for an order is hard. The profile budget is only a default. Both are checked against the final amount (`payable`: dishes + tax + fees - discount). |
+| High value | A final amount above ₹2,000 needs a second, explicit confirmation. |
+| Price | `pricing.breakdown` gives subtotal, tax, delivery fee, platform fee, discount and payable. The rates are settings and are all 0 for now. |
+| Instructions | `preview_order` takes cutlery, a kitchen note, a rider note and a diet for this order. The diet can only be stricter than the profile. The text is data and never changes a rule. |
 | Open | `is_open` is true, and the time in IST is inside the opening hours. The hours can cross midnight. |
 | One restaurant | A dish from a second restaurant is refused. The cart is never cleared silently. |
 | Confirmation | It is valid for 10 minutes. It is single use. It is tied to the user and to the cart version. |
@@ -37,7 +39,7 @@ layer. Because of this, each client gets the same checks. The model is not trust
 | `add_to_cart` | dish_id | quantity, exclude_allergens, max_total |
 | `update_cart_item` (added) | dish_id, quantity (0 removes the dish) | |
 | `view_cart` | | |
-| `preview_order` | | exclude_allergens, max_total |
+| `preview_order` | | exclude_allergens, max_total, cutlery, food_note, delivery_note, diet_for_this_order |
 | `place_order` | confirmation_id | confirm_high_value |
 | `track_order` | | order_id (default: the latest order) |
 | `cancel_order` | order_id | |
@@ -72,7 +74,7 @@ or decrease a quantity. The names of the required tools do not change.
 | Calculated status, no worker | It survives restarts. The database can sleep. | No push without an open connection |
 | Own agent loop, no framework | Every step is visible | We write the retries and limits ourselves |
 | SQL filters, no vector search | Exact results that we can test | No fuzzy match for words such as "comfort food" |
-| `create_all`, no migrations | Faster for one week | A schema change means that we must recreate the tables |
+| `create_all`, no migrations | Faster for one week | A new column needs `python -m app.migrate` (adds missing columns only) |
 
 ## Known limit
 

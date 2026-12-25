@@ -98,6 +98,11 @@ class Confirmation(Base):
     total: Mapped[int] = mapped_column(Integer)
     extra_allergens: Mapped[list] = mapped_column(JSON, default=list)  # this order's extras
     max_total: Mapped[int | None] = mapped_column(Integer, nullable=True)  # hard limit, if stated
+    # per-order instructions (see services/instructions.py). server_default: old rows and the migration need a value
+    cutlery: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    food_note: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    delivery_note: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    diet_override: Mapped[str | None] = mapped_column(String(12), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -110,7 +115,16 @@ class Order(Base):
     restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"))
     # unique: one confirmation can never produce two orders, even if placed twice at once
     confirmation_id: Mapped[str] = mapped_column(ForeignKey("confirmations.id"), unique=True)
-    total: Mapped[int] = mapped_column(Integer)
+    total: Mapped[int] = mapped_column(Integer)  # the final amount the user pays (payable)
+    subtotal: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    tax: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    delivery_fee: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    platform_fee: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    discount: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    cutlery: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    food_note: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    delivery_note: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    diet_override: Mapped[str | None] = mapped_column(String(12), nullable=True)
     eta_minutes: Mapped[int] = mapped_column(Integer)
     prep_minutes: Mapped[int] = mapped_column(Integer)
     address: Mapped[str] = mapped_column(String(300), default="")  # copied at order time

@@ -68,11 +68,24 @@ Order of work: 1a, then 1b (summary and instructions share one schema change), 1
       last. The counts are in memory (a restart sets them to zero) and cannot see other programs that use the same key.
       Limits are in `GEMINI_LIMITS`. Only two are known (3.5 and 3.1 flash-lite, 15 per minute, 500 per day).
       Jay must add the other two from AI Studio.
-- [ ] 1b. Order summary (tax, fees, discount, payable) and per-order instructions. Waits for Jay's pricing decisions.
-- [ ] 1c. Manual ordering UI.
-- [ ] 2a. Voice and Indian languages. Note: `gate.is_clear_yes` deletes every character outside a to z, so a yes in
+- [x] 1b. Order summary and per-order instructions (Fri 25). Jay decided: limits use the FINAL amount; all prices are 0 for now
+      (settings `GST_PERCENT`, `DELIVERY_FEE`, `PLATFORM_FEE`, `DISCOUNT_PERCENT`, so payable = the item sum today).
+      `services/pricing.py`, `services/instructions.py` (cutlery, kitchen note, rider note, a stricter diet for one order),
+      new columns on `orders` and `confirmations`, `app/migrate.py`. `total` in tool and REST output is the final amount;
+      `subtotal`, `tax`, `delivery_fee`, `platform_fee`, `discount` and the instructions sit beside it. Genie maps
+      "no cutlery", "less spicy", "call on arrival" to the new `preview_order` arguments (checked with real Gemini).
+      Tests: pricing 14, instructions 21, migrate 5, plus REST and MCP tests mutation-checked (4 breaks caught).
+      **Jay must run `python -m app.migrate` on Neon BEFORE pushing the code that uses the new columns** (see Jay's list).
+- [x] 1c. Manual ordering UI (Fri 25): Browse tab (filters, results grouped by restaurant, menu with blocked dishes and the
+      reason), an editable cart (plus, minus, remove), a checkout with instructions, a two-step Review then Place order,
+      a second tick above Rs 2,000, and an order summary card. New logged-in routes `GET /api/browse` and
+      `GET /api/browse/menu/{id}` use the same services as MCP (hide or block by diet and allergens).
+      44 frontend tests. Checked in headless Chrome with test prices: GST 5%, delivery 30, platform 5, 2 dosas = 636.
+      Known gap: if you change the cart by hand while Genie waits for a yes, Genie's saved preview is stale. The server
+      refuses the old confirmation (the cart version changed), so it is safe, but the chat shows an error.
+- [ ] 2a. Voice and languages: English and Hindi only (Jay, Fri 25). Note: `gate.is_clear_yes` deletes every character outside a to z, so a yes in
       Hindi or Tamil is never a yes today. It needs a whitelist per language.
-- [ ] 2b. Share tracking link, then recipients (recipients only in the UI, never through Genie or MCP).
+- [ ] 2b. Share tracking link. Recipients are SHELVED (Jay, Fri 25: only if saved recipient ids exist, else later).
 
 ## Sat 26
 - [ ] 11. Eval script for 25 or more intents. Put the results in the README.
@@ -148,6 +161,9 @@ Found in step 8 (Claude must do):
 - [ ] Docker build was only tested by Render (the new Node stage too). Test it locally when Docker Desktop is on.
 
 Jay must do:
+- [ ] BEFORE the next push (the new code reads new columns): run `python -m app.migrate` from `backend/` with your `.env`.
+      It adds the missing columns to `orders` and `confirmations` on Neon, and prints each ALTER it ran. It changes nothing
+      else and is safe to run twice. Then push. (Old code ignores the new columns, so running it first cannot break the live site.)
 - [ ] Fix `normalize_allergen` / `banned_allergens` in `guardrails.py` so that the 18 new failing tests in `tests/test_guardrails.py`
       pass. Hints: keep the 7 dataset names as the target. Map plurals and common words (peanuts, tree nuts, eggs, milk,
       lactose, wheat, shrimp, prawns, soya) to them with ONE small dictionary, after you lowercase and replace spaces and

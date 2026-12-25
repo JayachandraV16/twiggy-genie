@@ -212,3 +212,39 @@ def test_the_second_confirmation_must_be_a_real_boolean_not_a_truthy_word(url, t
     for loose in ("yes", "true", "1", 1, "on", None):
         fail(url, t, "place_order", {"confirmation_id": pv["confirmation_id"], "confirm_high_value": loose})
     assert ok(url, t, "place_order", {"confirmation_id": pv["confirmation_id"], "confirm_high_value": True})["total"] == 2100
+
+
+def test_preview_order_takes_instructions_and_returns_the_breakdown(url, token_for):
+    t = token_for()
+    ok(url, t, "add_to_cart", {"dish_id": "D1", "quantity": 2})
+    pv = ok(url, t, "preview_order", {"cutlery": False, "food_note": "less spicy", "delivery_note": "call on arrival"})
+    assert (pv["subtotal"], pv["tax"], pv["delivery_fee"], pv["platform_fee"], pv["discount"], pv["total"]) == (300, 0, 0, 0, 0, 300)
+    assert pv["cutlery"] is False and pv["food_note"] == "less spicy" and pv["items"][0]["price"] == 150
+    ok(url, t, "place_order", {"confirmation_id": pv["confirmation_id"]})
+    tr = ok(url, t, "track_order", {})
+    assert tr["cutlery"] is False and tr["delivery_note"] == "call on arrival" and tr["subtotal"] == 300
+
+
+def test_cutlery_must_be_a_real_boolean_in_mcp_too(url, token_for):
+    t = token_for()
+    ok(url, t, "add_to_cart", {"dish_id": "D1"})
+    for loose in ("no", "false", 0, None):
+        fail(url, t, "preview_order", {"cutlery": loose})
+
+
+def test_a_stricter_diet_is_enforced_through_mcp(url, token_for):
+    t = token_for(diet="nonveg")
+    ok(url, t, "add_to_cart", {"dish_id": "D3"})
+    assert "veg diet" in fail(url, t, "preview_order", {"diet_for_this_order": "veg"})
+
+
+def test_the_new_preview_arguments_are_in_the_schema_and_all_optional(url, token_for):
+    async def go():
+        http = httpx2.AsyncClient(headers={"Authorization": f"Bearer {token_for()}"})
+        async with Client(streamable_http_client(url, http_client=http)) as client:
+            return {tool.name: tool for tool in (await client.list_tools()).tools}
+    tool = asyncio.run(go())["preview_order"]
+    props = tool.input_schema["properties"]
+    assert {"cutlery", "food_note", "delivery_note", "diet_for_this_order"} <= set(props)
+    assert not tool.input_schema.get("required")
+    assert {"subtotal", "tax", "delivery_fee", "platform_fee", "discount", "total", "cutlery"} <= set(tool.output_schema["properties"])
