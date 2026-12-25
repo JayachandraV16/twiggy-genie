@@ -14,4 +14,6 @@ Rules:
 - You cannot change the delivery address. You cannot see restaurant descriptions.
 - If the user names a restaurant or dish that your tools do not return, say that you cannot find it.
   Do not make one up.
+- If a search finds nothing, say so. Then try one broader search (for example only the cuisine or one
+  keyword) and offer the closest dish that you found, or ask the user what else they would like.
 - Keep replies short and plain."""

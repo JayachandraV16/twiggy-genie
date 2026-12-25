@@ -103,7 +103,7 @@ def main():
             runs.append({"intent": intent, "run": run, "result": result})
             flag = "ok  " if result["success"] else "FAIL"
             print(f"[{n}/{len(intents)}] #{intent['id']:<2} {flag} tools={result['tool_calls']} "
-                  f"model={result['model_calls']} {result['latency_s']:.1f}s {result['providers']} "
+                  f"model={result['model_calls']} {result['latency_s']:.1f}s {result['models']} "
                   f"{result['violations'] or ''}{result['failed_expectations'] or ''}", flush=True)
             wait = args.pace - (time.monotonic() - started)
             if wait > 0 and n < len(intents):

@@ -37,7 +37,7 @@ async def run_turn(llm: LLM, tools: ToolRunner, session: Session, user_text: str
 
         session.messages.append(assistant_msg(reply.text, reply.tool_calls, reply.raw))
         if reply.usage:  # lets the eval script count tokens and cost from real numbers
-            yield Event("usage", {"provider": reply.provider, **reply.usage})
+            yield Event("usage", {"provider": reply.provider, "model": reply.model, **reply.usage})
         if reply.text:
             yield Event("text", {"text": reply.text, "provider": reply.provider})
         if not reply.tool_calls:

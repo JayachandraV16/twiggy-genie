@@ -36,6 +36,7 @@ class LLMReply:
     text: str | None = None
     tool_calls: list[ToolCall] = field(default_factory=list)
     provider: str = ""
+    model: str = ""  # the exact model that answered (the cost differs by model)
     raw: dict | None = None  # the provider's own reply parts (Gemini thought signatures), replayed unchanged
     usage: dict | None = None  # {"input_tokens": int, "output_tokens": int} as the provider counted them
 

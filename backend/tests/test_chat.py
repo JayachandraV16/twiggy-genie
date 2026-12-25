@@ -298,3 +298,17 @@ def test_a_stuck_busy_mark_expires(client, fake, db, monkeypatch):
     assert say_to(client, h).status_code == 409
     monkeypatch.setattr(routes_chat, "BUSY_SECONDS", 0)
     assert say_to(client, h).status_code == 200
+
+
+# ---- the model chain that the app builds -----------------------------------------------------
+
+def test_the_gemini_chain_has_the_main_model_first_then_the_backups_without_repeats(monkeypatch):
+    from app import routes_chat
+    monkeypatch.setattr(routes_chat.settings, "gemini_model", "main-model")
+    monkeypatch.setattr(routes_chat.settings, "gemini_fallback_models", " b-model, main-model ,,c-model,b-model")
+    assert [m.model for m in routes_chat.gemini_chain()] == ["main-model", "b-model", "c-model"]
+
+
+def test_default_settings_give_at_least_three_gemini_models():
+    from app import routes_chat
+    assert len(routes_chat.gemini_chain()) >= 3

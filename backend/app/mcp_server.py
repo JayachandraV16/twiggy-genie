@@ -211,7 +211,7 @@ def build_mcp(session_factory: Callable[[], Session]) -> MCPServer:
     def place_order(
         ctx: Context,
         confirmation_id: Annotated[str, Field(description="From preview_order. Valid 10 minutes, single use")],
-        confirm_high_value: Annotated[bool, Field(description="Set true only after the user agrees again to a total above Rs 2000")] = False,
+        confirm_high_value: Annotated[bool, Field(strict=True, description="Set true only after the user agrees again to a total above Rs 2000")] = False,
     ) -> PlaceOutput:
         """Place the order. Needs a valid confirmation_id from preview_order, and the user's clear yes."""
         return run(ctx, lambda db, user: PlaceOutput(**orders.place_order(db, user, confirmation_id, confirm_high_value)))

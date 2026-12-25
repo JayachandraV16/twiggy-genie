@@ -47,12 +47,18 @@ _llm = None
 
 
 def default_make_llm():
-    """Gemini first, Groq as the backup. Built once, so the "skip a failed model" memory lasts across requests."""
+    """Gemini models in order, then Groq. Built once, so the "skip a failed model" memory lasts across requests."""
     global _llm
     if _llm is None:
-        _llm = FallbackLLM(GeminiLLM(settings.gemini_api_key, settings.gemini_model),
-                           GroqLLM(settings.groq_api_key, settings.groq_model))
+        _llm = FallbackLLM(*gemini_chain(), GroqLLM(settings.groq_api_key, settings.groq_model))
     return _llm
+
+
+def gemini_chain() -> list:
+    """The main Gemini model, then the backups from GEMINI_FALLBACK_MODELS. Blanks and repeats are dropped."""
+    names = [settings.gemini_model] + settings.gemini_fallback_models.split(",")
+    unique = list(dict.fromkeys(n.strip() for n in names if n.strip()))
+    return [GeminiLLM(settings.gemini_api_key, name) for name in unique]
 
 
 def default_mcp_url() -> str:

@@ -68,9 +68,9 @@ def events_for(reply):
 
 
 def test_the_loop_emits_a_usage_event_before_the_text():
-    events = events_for(LLMReply(text="hi", provider="gemini", usage={"input_tokens": 7, "output_tokens": 3}))
+    events = events_for(LLMReply(text="hi", provider="gemini", model="gemini-3.1-flash-lite", usage={"input_tokens": 7, "output_tokens": 3}))
     assert [e.kind for e in events] == ["usage", "text"]
-    assert events[0].data == {"provider": "gemini", "input_tokens": 7, "output_tokens": 3}
+    assert events[0].data == {"provider": "gemini", "model": "gemini-3.1-flash-lite", "input_tokens": 7, "output_tokens": 3}
 
 
 def test_no_usage_means_no_usage_event():

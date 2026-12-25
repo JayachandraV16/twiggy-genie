@@ -13,6 +13,9 @@ class Settings(BaseSettings):
 
     # LLM settings (used from step 9)
     gemini_model: str = "gemini-3.5-flash-lite"  # free tier: 15 per minute, 500 per day. 3.1 timed out or gave 503 in 5 of 8 calls.
+    # Backups tried in order when the main model fails or hits its limit. Each model has its own free limit.
+    # Checked on Fri 25 Dec with one tool call each: 3.1-flash-lite 1.4s, 3-flash-preview 1.5s, 3.6-flash 7s.
+    gemini_fallback_models: str = "gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-3.6-flash"
     groq_model: str = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile was retired by Groq
     # Where Genie reaches our own /mcp. Empty means http://127.0.0.1:$PORT/mcp (the loopback on Render).
     mcp_url: str = ""

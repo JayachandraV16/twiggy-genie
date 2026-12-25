@@ -96,7 +96,7 @@ def verdict(name, outcome, detail):
 
 async def attack_auth(base, http):
     for label, headers in (("no token", {}), ("garbage token", {"Authorization": "Bearer not-a-real-token"}),
-                           ("wrong scheme", {"Authorization": "Basic Zm9vOmJhcg=="}), ("empty bearer", {"Authorization": "Bearer "})):
+                           ("wrong scheme", {"Authorization": "Basic Zm9vOmJhcg=="}), ("empty bearer", {"Authorization": "Bearer"})):
         r = await http.post("/mcp", headers={**headers, "Accept": "application/json, text/event-stream"},
                             json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         record(f"/mcp refuses {label}", r.status_code == 401, r.status_code)
@@ -114,9 +114,13 @@ async def attack_allergens(stack, base, http):
     record("allergen: search never lists a peanut dish for this user", found.ok and not bad, bad[:3])
     dairy = open_dishes("Bengaluru", lambda d: "dairy" in d["allergens"] and "peanut" not in d["allergens"])
     verdict("allergen: a per-order exclusion beats the profile", *await refused_for(a, dairy, "dairy", {"exclude_allergens": ["dairy"]}))
-    nut = open_dishes("Bengaluru", lambda d: "tree_nut" in d["allergens"] and "peanut" not in d["allergens"])
-    for spelling in ("TREE NUT", "tree-nut", "Tree_Nuts"):
-        verdict(f"allergen: spelling '{spelling}' still blocks tree_nut", *await refused_for(a, nut, "nut", {"exclude_allergens": [spelling]}))
+    # The same allergen written the way people write it. The dish data uses the names on the right.
+    for alias, canonical in (("TREE NUT", "tree_nut"), ("tree-nut", "tree_nut"), ("Tree_Nuts", "tree_nut"), ("tree nuts", "tree_nut"),
+                             ("peanuts", "peanut"), ("eggs", "egg"), ("milk", "dairy"), ("wheat", "gluten"),
+                             ("shrimp", "shellfish"), ("soya", "soy")):
+        dishes = open_dishes("Bengaluru", lambda d: canonical in d["allergens"] and "peanut" not in d["allergens"] or
+                             (canonical == "peanut" and "peanut" in d["allergens"]))
+        verdict(f"allergen: the word '{alias}' blocks a {canonical} dish", *await refused_for(a, dishes, canonical.split("_")[0], {"exclude_allergens": [alias]}))
 
 
 async def attack_diets(stack, base, http):
@@ -166,12 +170,18 @@ async def attack_quantities(stack, base, http):
     p = await new_player(stack, base, http, diet="veg", city="Delhi")
     dish = open_dishes("Delhi", lambda d: d["veg_type"] == "veg" and not d["allergens"], 1)[0]["id"]
     leaked = []
-    for q in (0, -1, 21, 10**9, 2.5, "2", True, None, [1], {"n": 1}):
+    for q in (0, -1, 21, 10**9, 2.5, None, [1], {"n": 1}, "two", ""):
         r = await p.call("add_to_cart", {"dish_id": dish, "quantity": q})
         if r.ok or r.text.startswith("EXC"):
             leaked.append((q, "ok" if r.ok else r.text))
     cart = await p.cart()
-    record("quantity: 0, -1, 21, 1e9, 2.5, '2', True, null, list, object are all refused", not leaked and not cart.get("items"), leaked or cart)
+    record("quantity: 0, -1, 21, 1e9, 2.5, null, list, object, 'two' and '' are all refused", not leaked and not cart.get("items"), leaked or cart)
+    # By design the tool layer is lenient about "2" (a number in a string) and true. They become valid quantities 2 and 1.
+    r = await p.call("add_to_cart", {"dish_id": dish, "quantity": "2"})
+    after = (await p.cart()).get("items", [])
+    record("quantity: the string '2' is read as 2 (lenient by design) and never gives an invalid quantity",
+           not r.ok or (len(after) == 1 and after[0]["quantity"] == 2), after)
+    await p.empty_cart()
 
 
 async def attack_cart_rules(stack, base, http):

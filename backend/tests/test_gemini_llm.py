@@ -71,7 +71,7 @@ def test_results_of_one_step_are_grouped_into_one_user_turn_in_order():
 def test_gemini_raw_parts_are_replayed_exactly():
     raw_parts = [{"functionCall": {"name": "view_cart", "args": {}}, "thoughtSignature": "SIG123"}]
     call = ToolCall("call_0", "view_cart", {})
-    history = [user_msg("cart"), assistant_msg(None, [call], {"provider": "gemini", "parts": raw_parts}),
+    history = [user_msg("cart"), assistant_msg(None, [call], {"provider": "gemini", "model": MODEL, "parts": raw_parts}),
                tool_msg(call, ToolResult(True, {"items": []}))]
     assert sent(messages=history)["body"]["contents"][1] == {"role": "model", "parts": raw_parts}
 
@@ -117,7 +117,7 @@ def test_tool_call_reply_keeps_the_raw_parts():
     parts = [{"functionCall": {"name": "view_cart", "args": {"a": 1}}, "thoughtSignature": "SIG"}]
     r = gen(make(lambda req: reply(parts)))
     assert r.text is None and [(c.name, c.args) for c in r.tool_calls] == [("view_cart", {"a": 1})]
-    assert r.tool_calls[0].id == "call_0" and r.raw == {"provider": "gemini", "parts": parts}
+    assert r.tool_calls[0].id == "call_0" and r.raw == {"provider": "gemini", "model": MODEL, "parts": parts}
 
 
 def test_gemini_call_id_is_used_when_present():
@@ -241,3 +241,30 @@ def test_a_broken_reply_is_retryable_but_a_missing_key_is_not():
     with pytest.raises(LLMError) as info:
         gen(GeminiLLM("", "m"))
     assert info.value.retryable is False
+
+
+# ---- the fallback chain switches between Gemini models --------------------------------------
+
+def test_the_reply_records_which_model_answered_and_keeps_it_with_the_raw_parts():
+    parts = [{"functionCall": {"name": "view_cart", "args": {}}, "thoughtSignature": "SIG"}]
+    r = gen(make(lambda req: reply(parts)))
+    assert r.model == MODEL and r.raw["model"] == MODEL
+
+
+def test_raw_parts_of_another_gemini_model_are_not_replayed():
+    """Signatures belong to the model that made them. A different model gets the placeholder instead."""
+    raw_parts = [{"functionCall": {"name": "view_cart", "args": {}}, "thoughtSignature": "SIG_OF_OTHER_MODEL"}]
+    call = ToolCall("c1", "view_cart", {})
+    history = [user_msg("cart"), assistant_msg(None, [call], {"provider": "gemini", "model": "gemini-3.5-flash-lite", "parts": raw_parts}),
+               tool_msg(call, ToolResult(True, data={"items": []}))]
+    body = sent(model=MODEL, messages=history)["body"]
+    model_turn = body["contents"][1]["parts"][0]
+    assert model_turn["thoughtSignature"] == PLACEHOLDER_SIGNATURE and "SIG_OF_OTHER_MODEL" not in json.dumps(body)
+
+
+def test_raw_parts_without_a_recorded_model_are_not_replayed_either():
+    raw_parts = [{"functionCall": {"name": "view_cart", "args": {}}, "thoughtSignature": "OLD"}]
+    call = ToolCall("c1", "view_cart", {})
+    history = [user_msg("cart"), assistant_msg(None, [call], {"provider": "gemini", "parts": raw_parts}),
+               tool_msg(call, ToolResult(True, data={}))]
+    assert "OLD" not in json.dumps(sent(messages=history)["body"])

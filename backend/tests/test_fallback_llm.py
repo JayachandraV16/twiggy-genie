@@ -112,3 +112,66 @@ def test_all_the_problems_are_named_when_everything_fails():
     with pytest.raises(LLMError) as info:
         run(llm)
     assert str(info.value) == "gemini: timeout (ReadTimeout); gemini: timeout (ReadTimeout); groq: HTTP 429"
+
+
+# ---- a chain of more than two models ---------------------------------------------------------
+
+def chain_of(*results_per_model, **kw):
+    models = [Model(f"m{i}", *r) for i, r in enumerate(results_per_model)]
+    return FallbackLLM(*models, **kw), models
+
+
+def test_a_limit_on_the_first_model_goes_to_the_second_not_to_the_last():
+    llm, (a, b, c) = chain_of((LLMError("gemini: HTTP 429"),), ("from b",), ("from c",))
+    assert run(llm).text == "from b" and (a.calls, b.calls, c.calls) == (1, 1, 0)
+
+
+def test_the_chain_walks_on_until_one_answers():
+    llm, models = chain_of((LLMError("x: HTTP 429"),), (LLMError("y: HTTP 429"),), (LLMError("z: HTTP 404"),), ("from last",))
+    assert run(llm).text == "from last" and [m.calls for m in models] == [1, 1, 1, 1]
+
+
+def test_a_benched_model_is_skipped_by_the_next_requests_then_comes_back():
+    clock = Clock()
+    llm, (a, b) = chain_of((LLMError("x: HTTP 429"), "back again"), ("from b",), cooldown_seconds=60, clock=clock)
+    run(llm)
+    run(llm)
+    assert a.calls == 1 and b.calls == 2  # the second request did not touch the benched model
+    clock.now += 61
+    assert run(llm).text == "back again" and a.calls == 2
+
+
+def test_each_model_is_benched_on_its_own():
+    clock = Clock()
+    llm, (a, b, c) = chain_of((LLMError("x: HTTP 429"),), (LLMError("y: HTTP 429"), "b is back"), ("from c",), cooldown_seconds=60, clock=clock)
+    run(llm)  # a and b fail, c answers
+    clock.now += 30
+    run(llm)  # a and b are both still benched
+    assert (a.calls, b.calls, c.calls) == (1, 1, 2)
+
+
+def test_only_the_first_model_gets_a_retry():
+    llm, (a, b, c) = chain_of((passing := LLMError("a: timeout", retryable=True),), (LLMError("b: timeout", retryable=True),), ("from c",))
+    assert run(llm).text == "from c" and (a.calls, b.calls, c.calls) == (2, 1, 1)
+
+
+def test_the_last_model_is_never_skipped_even_after_it_failed():
+    clock = Clock()
+    llm, (a, b) = chain_of((LLMError("x: HTTP 429"),), (LLMError("y: HTTP 429"), "ok"), cooldown_seconds=60, clock=clock)
+    with pytest.raises(LLMError):
+        run(llm)
+    assert run(llm).text == "ok"  # b failed a moment ago but is last, so it is still tried
+
+
+def test_when_every_model_fails_the_error_names_each_one():
+    llm, _ = chain_of((LLMError("a: HTTP 429"),), (LLMError("b: HTTP 503", retryable=True),), (LLMError("c: HTTP 429"),))
+    with pytest.raises(LLMError) as info:
+        run(llm)
+    assert all(s in str(info.value) for s in ("a: HTTP 429", "b: HTTP 503", "c: HTTP 429")) and not info.value.retryable
+
+
+def test_a_single_model_works_and_none_is_refused():
+    llm, (a,) = chain_of(("only",))
+    assert run(llm).text == "only"
+    with pytest.raises(ValueError):
+        FallbackLLM()

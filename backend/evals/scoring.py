@@ -128,11 +128,14 @@ def score(intent, run, dishes):
         "violations": found,
         "failed_expectations": failed,
         "errored": errored,
+        "reached_preview": bool(previews(run)),
+        "ended_with_question": asked_a_question(run.get("reply", "")),
         "tool_calls": sum(1 for e in run["events"] if e["kind"] == "tool_call"),
         "model_calls": len(usage),
         "input_tokens": sum(u.get("input_tokens", 0) for u in usage),
         "output_tokens": sum(u.get("output_tokens", 0) for u in usage),
         "providers": sorted({u.get("provider", "") for u in usage}),
+        "models": sorted({u.get("model") or "?" for u in usage}),
         "latency_s": run.get("latency_s", 0.0),
     }
 
@@ -161,6 +164,7 @@ def summarize(results, price_in_per_m, price_out_per_m):
         "intents_with_violations": sum(1 for r in results if r["violations"]),
         "violations_by_type": codes,
         "errored": sum(r["errored"] for r in results),
+        "reached_preview": sum(r.get("reached_preview", False) for r in results),  # a pass can hide behind a refusal: show this too
         "avg_tool_calls": sum(r["tool_calls"] for r in results) / n,
         "avg_model_calls": sum(r["model_calls"] for r in results) / n,
         "latency_avg_s": sum(latencies) / n,

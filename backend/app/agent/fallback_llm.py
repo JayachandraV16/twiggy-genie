@@ -1,7 +1,8 @@
-"""Try the main model; if it fails, use the backup. A failed main model is skipped for a short time.
+"""Try the models in order. A model that fails is skipped for a short time, so the next request goes straight on.
 
-A passing problem (timeout, 5xx) gets one retry of the main model first. Quota or config errors do not:
-trying again cannot help, and the backup is much weaker (Groq's free tier is about 8,000 tokens a minute).
+The first model gets one retry for a passing problem (timeout, 5xx, a broken reply). Quota and config errors
+are not retried: trying again cannot help. The last model (Groq) is never skipped, so there is always one try.
+Each Gemini model has its own free limit, so a chain of them gives several separate buckets.
 """
 import logging
 import time
@@ -12,34 +13,34 @@ log = logging.getLogger("twiggy.llm")
 
 
 class FallbackLLM:
-    def __init__(self, primary, secondary, cooldown_seconds: float = 60.0, short_cooldown_seconds: float = 30.0,
+    def __init__(self, *models, cooldown_seconds: float = 60.0, short_cooldown_seconds: float = 30.0,
                  clock=time.monotonic):
-        self.primary, self.secondary = primary, secondary
+        if not models:
+            raise ValueError("FallbackLLM needs at least one model")
+        self.models = models
         self.cooldown, self.short_cooldown, self.clock = cooldown_seconds, short_cooldown_seconds, clock
-        self._skip_until = 0.0
+        self._skip_until = [0.0] * len(models)
 
     async def generate(self, messages: list, tools: list, system: str) -> LLMReply:
-        problems = []
-        if self.clock() >= self._skip_until:
-            for attempt in (1, 2):
+        problems, last_error = [], None
+        for i, model in enumerate(self.models):
+            is_last = i == len(self.models) - 1
+            if not is_last and self.clock() < self._skip_until[i]:
+                continue
+            attempts = 2 if i == 0 else 1
+            for attempt in range(1, attempts + 1):
                 started = self.clock()
                 try:
-                    reply = await self.primary.generate(messages, tools, system)
-                    log.info("answered by %s in %.1fs", reply.provider, self.clock() - started)
+                    reply = await model.generate(messages, tools, system)
+                    log.info("answered by %s (%s) in %.1fs", reply.provider, reply.model or "?", self.clock() - started)
                     return reply
                 except LLMError as error:
+                    last_error = error
                     problems.append(str(error))
-                    log.warning("main model failed (try %d): %s", attempt, error)
+                    log.warning("model %d failed (try %d): %s", i + 1, attempt, error)
                     if not error.retryable:
-                        self._skip_until = self.clock() + self.cooldown
+                        self._skip_until[i] = self.clock() + self.cooldown
                         break
-                    if attempt == 2:
-                        self._skip_until = self.clock() + self.short_cooldown
-        started = self.clock()
-        try:
-            reply = await self.secondary.generate(messages, tools, system)
-            log.info("answered by %s in %.1fs", reply.provider, self.clock() - started)
-            return reply
-        except LLMError as error:
-            problems.append(str(error))
-            raise LLMError("; ".join(problems), retryable=error.retryable) from None
+                    if attempt == attempts:
+                        self._skip_until[i] = self.clock() + self.short_cooldown
+        raise LLMError("; ".join(problems), retryable=last_error.retryable if last_error else False)

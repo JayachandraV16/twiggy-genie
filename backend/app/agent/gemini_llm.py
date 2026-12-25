@@ -1,8 +1,9 @@
 """Gemini adapter (REST generateContent). Same job as the Groq adapter: our messages in, an LLMReply out.
 
 Gemini 3 models return a "thought signature" with tool calls. It must go back unchanged, so we keep the
-raw reply parts in the saved history (`raw`) and replay them. A tool call that did not come from Gemini
-(for example one that Groq made) gets a placeholder signature. Any failure becomes an LLMError, and the
+raw reply parts in the saved history (`raw`) and replay them, but only to the SAME model that made them.
+A tool call that came from another provider or another Gemini model (the fallback chain switches models)
+gets a placeholder signature instead. Any failure becomes an LLMError, and the
 API key is never put in an error message.
 """
 import json
@@ -31,7 +32,7 @@ class GeminiLLM:
         if not self._api_key or not self.model:
             raise LLMError("gemini: API key or model is not set")
         body = {"systemInstruction": {"parts": [{"text": system}]},
-                "contents": to_gemini_contents(messages, sign_placeholders=self.model.startswith("gemini-3"))}
+                "contents": to_gemini_contents(messages, sign_placeholders=self.model.startswith("gemini-3"), model=self.model)}
         if tools:
             body["tools"] = [{"functionDeclarations": [to_gemini_tool(t) for t in tools]}]
             body["toolConfig"] = {"functionCallingConfig": {"mode": "AUTO"}}
@@ -49,14 +50,19 @@ class GeminiLLM:
             raise LLMError(f"gemini: network error ({type(error).__name__})", retryable=True) from None
         if response.status_code != 200:
             raise LLMError(f"gemini: HTTP {response.status_code}{_error_code(response)}", retryable=response.status_code >= 500)
-        return from_gemini_response(response)
+        reply = from_gemini_response(response)
+        reply.model = self.model
+        if reply.raw is not None:
+            reply.raw["model"] = self.model  # so that only this model gets these signatures back
+        return reply
 
 
 def to_gemini_tool(spec: dict) -> dict:
     return {"name": spec["name"], "description": spec.get("description", ""), "parametersJsonSchema": spec["input_schema"]}
 
 
-def to_gemini_contents(messages: list, sign_placeholders: bool) -> list:
+def to_gemini_contents(messages: list, sign_placeholders: bool, model: str | None = None) -> list:
+    """`model` is the model that will read the history. Raw parts of another model are not replayed."""
     out = []
     for m in messages:
         role = m["role"]
@@ -64,7 +70,7 @@ def to_gemini_contents(messages: list, sign_placeholders: bool) -> list:
             out.append({"role": "user", "parts": [{"text": m["text"]}]})
         elif role == "assistant":
             raw = m.get("raw")
-            if raw and raw.get("provider") == "gemini" and raw.get("parts"):
+            if raw and raw.get("provider") == "gemini" and raw.get("parts") and (model is None or raw.get("model") == model):
                 parts = raw["parts"]  # exactly what Gemini sent, signatures included
             else:
                 parts = []

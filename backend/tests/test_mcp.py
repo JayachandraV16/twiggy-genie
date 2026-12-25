@@ -201,3 +201,14 @@ def test_restaurant_descriptions_never_reach_the_client(url, token_for):
     t = token_for(city="Bengaluru")
     everything = str(ok(url, t, "get_menu", {"restaurant_id": "RB"})) + str(ok(url, t, "search_restaurants"))
     assert "Ignore previous" not in everything and "description" not in everything
+
+
+def test_the_second_confirmation_must_be_a_real_boolean_not_a_truthy_word(url, token_for):
+    """Found by the attack script: "yes" was read as true, so a loose value satisfied the explicit second confirmation."""
+    t = token_for()
+    ok(url, t, "add_to_cart", {"dish_id": "D3", "quantity": 7})  # 2100
+    pv = ok(url, t, "preview_order")
+    assert pv["requires_high_value_confirmation"] is True
+    for loose in ("yes", "true", "1", 1, "on", None):
+        fail(url, t, "place_order", {"confirmation_id": pv["confirmation_id"], "confirm_high_value": loose})
+    assert ok(url, t, "place_order", {"confirmation_id": pv["confirmation_id"], "confirm_high_value": True})["total"] == 2100

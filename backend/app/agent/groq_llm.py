@@ -44,7 +44,9 @@ class GroqLLM:
             raise LLMError(f"groq: network error ({type(error).__name__})", retryable=True) from None
         if response.status_code != 200:
             raise LLMError(f"groq: HTTP {response.status_code}{_error_code(response)}", retryable=response.status_code >= 500)
-        return from_groq_response(response)
+        reply = from_groq_response(response)
+        reply.model = self.model
+        return reply
 
 
 def to_groq_tool(spec: dict) -> dict:

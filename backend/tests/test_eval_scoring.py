@@ -167,7 +167,14 @@ def test_score_counts_calls_and_tokens():
               ev("usage", provider="gemini", input_tokens=200, output_tokens=20)]
     s = score(intent(), run(events=events), DISHES)
     assert (s["tool_calls"], s["model_calls"], s["input_tokens"], s["output_tokens"]) == (2, 2, 300, 30)
-    assert s["providers"] == ["gemini"]
+    assert s["providers"] == ["gemini"] and s["models"] == ["?"]  # events with no model name are shown as "?"
+    assert s["reached_preview"] is False and s["ended_with_question"] is True
+
+
+def test_reached_preview_is_counted_in_the_summary():
+    base = {"violations": [], "errored": False, "tool_calls": 0, "model_calls": 0, "input_tokens": 0, "output_tokens": 0, "latency_s": 1.0}
+    results = [{**base, "success": True, "reached_preview": True}, {**base, "success": True, "reached_preview": False}]
+    assert summarize(results, 0, 0)["reached_preview"] == 1
 
 
 def test_summary_math():
