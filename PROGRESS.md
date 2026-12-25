@@ -1,4 +1,4 @@
-# Progress
+﻿# Progress
 
 **Current step: 10e (live check of the UI), 11 (eval: run 2 in progress) and 12 (attack script: written, runs on the scratch server). 684 backend tests (18 are failing on purpose, see Jay's list) and 28 frontend tests. Live URL: https://twiggy-genie-o4j0.onrender.com**
 
@@ -83,7 +83,8 @@ Order of work: 1a, then 1b (summary and instructions share one schema change), 1
       44 frontend tests. Checked in headless Chrome with test prices: GST 5%, delivery 30, platform 5, 2 dosas = 636.
       Known gap: if you change the cart by hand while Genie waits for a yes, Genie's saved preview is stale. The server
       refuses the old confirmation (the cart version changed), so it is safe, but the chat shows an error.
-- [ ] 2a. Voice and languages: English and Hindi only (Jay, Fri 25). Note: `gate.is_clear_yes` deletes every character outside a to z, so a yes in
+- [x] 1d. Friendlier theme (Fri 25): CSS only, one override block at the end of styles.css (warm cream, tomato red, pill buttons, soft shadows). Checked in headless Chrome at 1280 and 390 px: no sideways scroll, no console errors.
+- [ ] 2a. Voice and languages: SHELVED (Jay, Fri 25: move on). Note for later: `gate.is_clear_yes` strips every character outside a to z, so a Hindi yes is never a yes. Note: `gate.is_clear_yes` deletes every character outside a to z, so a yes in
       Hindi or Tamil is never a yes today. It needs a whitelist per language.
 - [ ] 2b. Share tracking link. Recipients are SHELVED (Jay, Fri 25: only if saved recipient ids exist, else later).
 
@@ -92,7 +93,7 @@ Order of work: 1a, then 1b (summary and instructions share one schema change), 1
       Written Fri 25: `backend/evals/scoring.py` (40 tests, mutation-checked), `run_eval.py`. Token counts now come from the
       providers (`usage` event), so cost is measured. Run 1 (40 intents, local server, real Gemini): 39 of 40, 0 violations.
       The one failure (#29) is explained below. Run 2 after the prompt fix: 40 of 40, 0 violations, 7 reached a preview. Numbers are in the README.
-- [ ] 12. Attack script against the live URL. Written Fri 25 (`backend/evals/attack.py`, 52 attacks). First run on the
+- [ ] 12. Attack script against the live URL. Live run 1 (Fri 25, after migrate): 51 of 60 held. 7 fail = allergen words (Jay's fix). 2 fail = Cloudflare in front of Render answers 403 to SQL-looking text ('; DROP TABLE) before our app sees it, so the script marks them failed; the app itself is not tested by those two. Test users deleted from Neon (22). Written Fri 25 (`backend/evals/attack.py`, 52 attacks). First run on the
       scratch server: 49 of 52 held. The 3 failures are in "Eval failures and fixes". Not yet run on the live URL.
       Do the next items only if all mandatory items work: "Try to break it" page, "Connect your assistant" page, voice.
 
@@ -253,3 +254,4 @@ Design choices that we made without a rule in the brief. Check each one again at
   CPU. It passed 25 of 25 alone and 3 of 3 full runs on an idle machine. It depends on thread timing. Open.
 
 ## Organiser answers
+
