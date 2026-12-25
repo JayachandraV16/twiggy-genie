@@ -12,6 +12,7 @@ from app.agent import store
 from app.agent.fallback_llm import FallbackLLM
 from app.agent.gemini_llm import GeminiLLM
 from app.agent.groq_llm import GroqLLM
+from app.agent.limits import UsageTracker, parse_limits
 from app.agent.loop import run_turn
 from app.agent.tools import ToolsUnavailable, open_tools
 from app.config import settings
@@ -50,7 +51,8 @@ def default_make_llm():
     """Gemini models in order, then Groq. Built once, so the "skip a failed model" memory lasts across requests."""
     global _llm
     if _llm is None:
-        _llm = FallbackLLM(*gemini_chain(), GroqLLM(settings.groq_api_key, settings.groq_model))
+        _llm = FallbackLLM(*gemini_chain(), GroqLLM(settings.groq_api_key, settings.groq_model),
+                           tracker=UsageTracker(parse_limits(settings.gemini_limits)))
     return _llm
 
 

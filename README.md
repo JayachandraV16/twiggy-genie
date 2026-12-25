@@ -3,6 +3,38 @@
 This is an entry for India AI Open, Round 2. Setup, test logins, eval results and
 feature status are added when each step is finished.
 
+## Eval results (M6)
+
+Script: `backend/evals/run_eval.py`. Judge: `backend/evals/scoring.py` (40 tests). It runs the 40 sample intents in
+`backend/data/intents.json`. Each intent gets a new eval user and ONE chat message. Nobody says "yes", so no order may ever
+be placed. The judge reads facts (cart, latest order, tool results) and checks dishes against `dishes.json` with its own rules.
+Run: `cd backend && python -m evals.run_eval --base-url http://127.0.0.1:8000 --out evals/results/run.json`
+
+| Measure | Run 1 | Run 2 (after one prompt line) |
+|---|---|---|
+| Task success | 39 of 40 (97.5%) | 40 of 40 (100%) |
+| Constraint violations (allergen, diet, budget, order without yes) | 0 | 0 |
+| Intents that reached a cart preview | not counted | 7 |
+| Average tool calls per intent | 1.7 | 2.05 |
+| Average model calls per intent | 2.7 | 3.05 |
+| Latency average / median / p95 | 5.5 / 5.1 / 10.6 s | 5.2 / 5.4 / 8.2 s |
+| Tokens (input / output) | 249,157 / 2,993 | 256,896 / 3,356 |
+| Cost at list price | $0.082 total, $0.0021 per intent | $0.085 total, $0.0021 per intent |
+
+How to read this:
+- Setup: local server, scratch SQLite database seeded from the same data files, real `gemini-3.5-flash-lite`. Not the live URL.
+- Cost is measured, not guessed: tokens come from the provider, times list price $0.30 / $2.50 per 1M tokens
+  (<https://ai.google.dev/gemini-api/docs/pricing>; output includes thinking). On the free tier the real bill is $0.
+  Run 1 did not record the model name per call, so its cost uses the same prices.
+- Each run is one pass. The model is not deterministic, so another run can differ.
+- A pass can hide behind a refusal. Only 7 of 40 intents ended in a cart preview. The others asked a question, refused
+  (allergen traps), or could not find the dish. Those are correct for their expectation, but 100% does not mean 40 orders
+  were prepared. Some cities have no biryani at all in the data.
+- The "cannot find the restaurant" check for the fake "Spice House 7" is a wording match (`NOT_FOUND` in `scoring.py`), so
+  it is a heuristic.
+- Run 1 failure, #29: see "Eval failures and fixes" in PROGRESS.md. We fixed the agent (prompt), not the judge.
+- The 40 intents repeat 8 texts across cities. They are a small sample, so use them as a smoke test and not as proof.
+
 ## AI usage log
 
 | Date | Step | What Claude wrote | What Jay wrote | How it was checked |
@@ -26,3 +58,4 @@ feature status are added when each step is finished.
 | 24 Dec | 9g live check, 10a REST commerce routes, 10b serve the UI | `routes_commerce.py` (cart, preview, place, track, cancel over REST, same services and output models as MCP), `frontend.py` (serves `frontend/dist`, never outside it, never over `/api`, `/mcp`, `/health`), `tests/test_routes_commerce.py` (37), `tests/test_frontend.py` (10). Claude wrote them. | Jay set `GEMINI_API_KEY` and `GEMINI_MODEL` on Render. | 610 pytest tests pass. Claude broke the code on purpose: removing the login on one route failed 3 tests; removing the path check failed 4 traversal tests; removing the API-prefix check failed 1. **Live check on Render** (one eval user, then deleted): the replies came from Gemini; "yes but make it two" changed the quantity and placed nothing; a plain "yes" placed one order; "place my order again" with an empty cart placed nothing. The order and the user were deleted from Neon afterwards (0 users, 120 restaurants, 3000 dishes). The REST routes are not on the live URL yet (not pushed). |
 | 24 Dec | 10c React UI, 10d Dockerfile build stage | Claude wrote all of `frontend/` (React and Vite, plain JSX, 4 pinned packages that Jay approved) and the two-stage Dockerfile. | Jay approved the 4 packages. | 26 `npm test` tests (SSE parser cut at every byte, Markdown reader, HTML stays text, message logic). Claude drove the real UI in headless Chrome on a scratch SQLite database with real Gemini: sign-up, search, cart, preview card, "yes, but make it two" (nothing placed), the yes button (one order), cancel, reload. 610 backend tests pass. The Docker image was NOT built locally (Docker Desktop was off): Render builds it next. One blank page was seen once in the headless browser and not reproduced. |
 | 25 Dec | UI race fix, token usage, model chain, eval and attack scripts | Claude wrote: `applyToLast` and the Chat fix; `usage` events and token parsing; the `FallbackLLM(*models)` chain (3 backup Gemini models, then Groq) and model-aware replay of thought signatures; `evals/scoring.py`, `run_eval.py`, `attack.py` and their tests; the strict `confirm_high_value`; 18 failing allergen-alias tests for Jay. | Jay: nothing yet in this row. The allergen alias fix in `guardrails.py` is his. | 684 backend and 28 frontend tests. Mutation checks: the judge (3 breaks caught), the strict boolean (fails without the fix). Real runs: eval run 1 = 39 of 40, 0 violations; attack run 1 = 49 of 52 held, which found 2 real gaps (allergen words, loose boolean) and 1 design choice. Probed 9 Gemini models with a real tool call before picking the chain. |
+| 25 Dec | 1a proactive model switching | Claude wrote `agent/limits.py`, the tracker hook in `FallbackLLM`, the `GEMINI_LIMITS` setting and `tests/test_limits.py`. | Jay: nothing yet. He must supply the other two models' limits. | 28 new tests with a fake clock (minute window, Pacific-time day reset, soft and hard states, config parsing, chain order). 3 deliberate breaks (UTC day, no soft tier, no recording) each failed a test. Not yet seen under real traffic. |

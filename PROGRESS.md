@@ -60,11 +60,25 @@ A step is done only when its check passes.
       for the history, and `applyToLast` cannot crash (2 tests). Needs a push, then a second live run.
       Still open: mobile layout check.
 
+## New requirements (added Fri 25, after the plan)
+Order of work: 1a, then 1b (summary and instructions share one schema change), 1c, 2a, then 2b only if time.
+- [x] 1a. Proactive model switching: `agent/limits.py` (`UsageTracker`, `parse_limits`), used by `FallbackLLM`.
+      28 tests, 3 mutation checks. It counts our own requests per model (last 60 s, and today in Pacific time) and
+      uses a model only below 80% of its limit while another is free. A model at its limit is not called. Groq stays
+      last. The counts are in memory (a restart sets them to zero) and cannot see other programs that use the same key.
+      Limits are in `GEMINI_LIMITS`. Only two are known (3.5 and 3.1 flash-lite, 15 per minute, 500 per day).
+      Jay must add the other two from AI Studio.
+- [ ] 1b. Order summary (tax, fees, discount, payable) and per-order instructions. Waits for Jay's pricing decisions.
+- [ ] 1c. Manual ordering UI.
+- [ ] 2a. Voice and Indian languages. Note: `gate.is_clear_yes` deletes every character outside a to z, so a yes in
+      Hindi or Tamil is never a yes today. It needs a whitelist per language.
+- [ ] 2b. Share tracking link, then recipients (recipients only in the UI, never through Genie or MCP).
+
 ## Sat 26
 - [ ] 11. Eval script for 25 or more intents. Put the results in the README.
       Written Fri 25: `backend/evals/scoring.py` (40 tests, mutation-checked), `run_eval.py`. Token counts now come from the
       providers (`usage` event), so cost is measured. Run 1 (40 intents, local server, real Gemini): 39 of 40, 0 violations.
-      The one failure (#29) is explained below. Run 2 is after the prompt fix: see README for the numbers.
+      The one failure (#29) is explained below. Run 2 after the prompt fix: 40 of 40, 0 violations, 7 reached a preview. Numbers are in the README.
 - [ ] 12. Attack script against the live URL. Written Fri 25 (`backend/evals/attack.py`, 52 attacks). First run on the
       scratch server: 49 of 52 held. The 3 failures are in "Eval failures and fixes". Not yet run on the live URL.
       Do the next items only if all mandatory items work: "Try to break it" page, "Connect your assistant" page, voice.
@@ -210,7 +224,7 @@ Design choices that we made without a rule in the brief. Check each one again at
   "I cannot find chicken biryani." The judge failed it (no preview and no question). Why: Pune and Delhi have no biryani at
   all in the data, so "cannot find" was true. But Genie gave up and offered no alternative (intent 15, Delhi, passed only
   because its reply had a question mark). We did NOT change the judge. Fix: one prompt line, try one broader search and offer
-  the closest dish or ask what else. Rerun: see README.
+  the closest dish or ask what else. Rerun (run 2): #29 and #15 now try 2 to 3 searches and offer an alternative or ask. 40 of 40 passed.
 - Attack run 1 (scratch server), "Tree_Nuts" as an extra allergen did not block a tree_nut dish. Why: `normalize_allergen`
   only fixes case, spaces and hyphens, so peanuts, tree nuts, eggs, milk, wheat and shrimp are not the dataset names.
   A profile that says "peanuts" does not protect the user. The fix is in `guardrails.py` (Jay). 18 failing tests wait there.

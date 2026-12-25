@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     # Backups tried in order when the main model fails or hits its limit. Each model has its own free limit.
     # Checked on Fri 25 Dec with one tool call each: 3.1-flash-lite 1.4s, 3-flash-preview 1.5s, 3.6-flash 7s.
     gemini_fallback_models: str = "gemini-3.1-flash-lite,gemini-3-flash-preview,gemini-3.6-flash"
+    # Free-tier limits as name=requests_per_minute/requests_per_day. Only the two that Jay read in AI Studio on Thu 24.
+    # A model that is not listed is not tracked (the reactive skip after a 429 still protects it). Add the others
+    # when their limits are known. We stay under 80% of a limit when another model is free.
+    gemini_limits: str = "gemini-3.5-flash-lite=15/500,gemini-3.1-flash-lite=15/500"
     groq_model: str = "openai/gpt-oss-120b"  # llama-3.3-70b-versatile was retired by Groq
     # Where Genie reaches our own /mcp. Empty means http://127.0.0.1:$PORT/mcp (the loopback on Render).
     mcp_url: str = ""
