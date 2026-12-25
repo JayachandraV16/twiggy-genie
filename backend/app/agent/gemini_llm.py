@@ -10,7 +10,7 @@ import re
 
 import httpx2
 
-from app.agent.types import LLMError, LLMReply, ToolCall
+from app.agent.types import LLMError, LLMReply, ToolCall, clean_usage
 
 BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 SAFE_CODE = re.compile(r"^[A-Za-z0-9_.\-]{1,50}$")
@@ -134,7 +134,11 @@ def from_gemini_response(response: httpx2.Response) -> LLMReply:
     if text is None and not calls:
         reason = str(candidate.get("finishReason", ""))
         raise LLMError("gemini: empty reply" + (f" ({reason})" if SAFE_CODE.match(reason) else ""), retryable=True)
-    return LLMReply(text=text, tool_calls=calls, provider="gemini", raw={"provider": "gemini", "parts": parts})
+    meta = data.get("usageMetadata") if isinstance(data.get("usageMetadata"), dict) else {}
+    answer, thinking = meta.get("candidatesTokenCount", 0), meta.get("thoughtsTokenCount", 0)  # both are billed as output
+    output = answer + thinking if all(isinstance(n, int) and not isinstance(n, bool) for n in (answer, thinking)) else None
+    usage = clean_usage(meta.get("promptTokenCount"), output)
+    return LLMReply(text=text, tool_calls=calls, provider="gemini", raw={"provider": "gemini", "parts": parts}, usage=usage)
 
 
 def _error_code(response: httpx2.Response) -> str:

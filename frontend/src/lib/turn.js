@@ -24,6 +24,14 @@ export function applyEvent(message, kind, data) {
   return { ...message, parts }
 }
 
+// Apply a stream event to the last message of the list. If the list was emptied (for example by a
+// late history reply) or the last message is not Genie's, nothing changes. It must never crash the page.
+export function applyToLast(messages, kind, data) {
+  const last = messages[messages.length - 1]
+  if (!last || last.role !== 'assistant') return messages
+  return [...messages.slice(0, -1), applyEvent(last, kind, data)]
+}
+
 // Saved history from GET /api/chat only has text turns.
 export function fromHistory(items) {
   return (items ?? []).map((m) =>

@@ -37,6 +37,15 @@ class LLMReply:
     tool_calls: list[ToolCall] = field(default_factory=list)
     provider: str = ""
     raw: dict | None = None  # the provider's own reply parts (Gemini thought signatures), replayed unchanged
+    usage: dict | None = None  # {"input_tokens": int, "output_tokens": int} as the provider counted them
+
+
+def clean_usage(input_tokens: object, output_tokens: object) -> dict | None:
+    """Token counts from a provider. Only whole numbers of 0 or more are accepted; anything else gives None."""
+    counts = (input_tokens, output_tokens)
+    if any(isinstance(n, bool) or not isinstance(n, int) or n < 0 for n in counts):
+        return None
+    return {"input_tokens": input_tokens, "output_tokens": output_tokens}
 
 
 @dataclass
@@ -49,7 +58,7 @@ class ToolResult:
 
 @dataclass
 class Event:
-    kind: str  # "tool_call" | "tool_result" | "text" | "error"
+    kind: str  # "tool_call" | "tool_result" | "text" | "error" | "usage"
     data: dict
 
 

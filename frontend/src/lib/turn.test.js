@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyEvent, fromHistory, lastPreview, newAssistant } from './turn.js'
+import { applyEvent, applyToLast, fromHistory, lastPreview, newAssistant } from './turn.js'
 
 const run = (events) => events.reduce((m, [k, d]) => applyEvent(m, k, d), newAssistant())
 
@@ -76,4 +76,17 @@ test('lastPreview finds the newest successful preview only', () => {
   ]
   assert.equal(lastPreview(messages).total, 200)
   assert.equal(lastPreview([{ role: 'user', text: 'a' }]), null)
+})
+
+test('applyToLast changes only the last assistant message', () => {
+  const list = [{ role: 'user', text: 'a' }, newAssistant()]
+  const next = applyToLast(list, 'text', { text: 'hi' })
+  assert.equal(next[1].parts[0].text, 'hi')
+  assert.equal(list[1].parts.length, 0)
+})
+
+test('applyToLast never crashes on an empty list or a user message last', () => {
+  assert.deepEqual(applyToLast([], 'text', { text: 'x' }), [])
+  const only = [{ role: 'user', text: 'a' }]
+  assert.equal(applyToLast(only, 'text', { text: 'x' }), only)
 })

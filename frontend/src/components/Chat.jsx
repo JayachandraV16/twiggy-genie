@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, streamChat } from '../api.js'
-import { CART_TOOLS, applyEvent, fromHistory, lastPreview, newAssistant } from '../lib/turn.js'
+import { CART_TOOLS, applyToLast, fromHistory, lastPreview, newAssistant } from '../lib/turn.js'
 import ConfirmBar from './ConfirmBar.jsx'
 import Message from './Message.jsx'
 
@@ -36,16 +36,12 @@ export default function Chat({ onCartChange, onOrderChange, onLoggedOut }) {
 
   async function send(text) {
     const message = text.trim()
-    if (!message || busy) return
+    if (!message || busy || !loaded) return
     setNotice('')
     setInput('')
     setBusy(true)
     setMessages((m) => [...m, { role: 'user', text: message }, newAssistant()])
-    const update = (kind, data) => setMessages((m) => {
-      const copy = [...m]
-      copy[copy.length - 1] = applyEvent(copy[copy.length - 1], kind, data)
-      return copy
-    })
+    const update = (kind, data) => setMessages((m) => applyToLast(m, kind, data))
     try {
       await streamChat(message, (kind, data) => {
         update(kind, data)
@@ -58,7 +54,10 @@ export default function Chat({ onCartChange, onOrderChange, onLoggedOut }) {
       if (e instanceof ApiError && e.status === 401) { loggedOut.current(); return }
       setNotice(e.message)
       // A refused message (limit, busy) never reached Genie: take the empty reply away.
-      setMessages((m) => (m[m.length - 1].parts.length === 0 && !m[m.length - 1].error ? m.slice(0, -2) : m))
+      setMessages((m) => {
+        const last = m[m.length - 1]
+        return last && last.role === 'assistant' && last.parts.length === 0 && !last.error ? m.slice(0, -2) : m
+      })
       if (!(e instanceof ApiError && e.status > 0)) setInput(message)
     } finally {
       setBusy(false)
@@ -110,8 +109,8 @@ export default function Chat({ onCartChange, onOrderChange, onLoggedOut }) {
       {notice && <div className="alert" role="alert">{notice}</div>}
       <div className="composer">
         <textarea ref={box} rows={1} value={input} maxLength={MAX} placeholder="Type what you want to eat…"
-          onChange={(e) => setInput(e.target.value)} onKeyDown={keydown} disabled={busy} aria-label="Message" />
-        <button className="primary" onClick={() => send(input)} disabled={busy || !input.trim()}>{busy ? '…' : 'Send'}</button>
+          onChange={(e) => setInput(e.target.value)} onKeyDown={keydown} disabled={busy || !loaded} aria-label="Message" />
+        <button className="primary" onClick={() => send(input)} disabled={busy || !loaded || !input.trim()}>{busy ? '…' : 'Send'}</button>
       </div>
     </section>
   )

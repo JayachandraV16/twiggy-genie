@@ -8,7 +8,7 @@ import re
 
 import httpx2
 
-from app.agent.types import LLMError, LLMReply, ToolCall
+from app.agent.types import LLMError, LLMReply, ToolCall, clean_usage
 
 URL = "https://api.groq.com/openai/v1/chat/completions"
 SAFE_CODE = re.compile(r"^[A-Za-z0-9_.\-]{1,50}$")
@@ -92,7 +92,10 @@ def from_groq_response(response: httpx2.Response) -> LLMReply:
         calls.append(ToolCall(id=str(raw.get("id") or f"call_{i}"), name=name, args=args))
     if text is None and not calls:
         raise LLMError("groq: empty reply", retryable=True)
-    return LLMReply(text=text, tool_calls=calls, provider="groq")
+    meta = response.json().get("usage")
+    meta = meta if isinstance(meta, dict) else {}
+    return LLMReply(text=text, tool_calls=calls, provider="groq",
+                    usage=clean_usage(meta.get("prompt_tokens"), meta.get("completion_tokens")))
 
 
 def _error_code(response: httpx2.Response) -> str:
