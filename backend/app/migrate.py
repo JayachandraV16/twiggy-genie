@@ -8,6 +8,7 @@ drops or changes anything. A new column must be nullable or have a server_defaul
 from sqlalchemy import Boolean, inspect, text
 from sqlalchemy.engine import Engine
 
+from app import models  # noqa: F401  (importing the models fills Base.metadata. Without it the script sees no tables.)
 from app.database import Base, engine
 
 

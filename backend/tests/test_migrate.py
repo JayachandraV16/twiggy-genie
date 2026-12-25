@@ -66,3 +66,26 @@ def test_the_statement_for_a_postgres_boolean_and_text_default():
     assert migrate.add_column_sql(Eng, "orders", cols["food_note"]) == "ALTER TABLE orders ADD COLUMN food_note VARCHAR(200) DEFAULT '' NOT NULL"
     assert migrate.add_column_sql(Eng, "orders", cols["tax"]) == "ALTER TABLE orders ADD COLUMN tax INTEGER DEFAULT 0 NOT NULL"
     assert migrate.add_column_sql(Eng, "orders", cols["diet_override"]) == "ALTER TABLE orders ADD COLUMN diet_override VARCHAR(12)"
+
+
+def test_the_real_command_works_in_a_fresh_process(tmp_path):
+    """`python -m app.migrate` must find the tables by itself. In-process tests had the models imported by other code,
+    which hid a bug where the script saw no tables at all (found on Neon, 25 Dec)."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    db = tmp_path / "cmd.db"
+    eng = create_engine(f"sqlite:///{db}")
+    old = old_database(tmp_path)  # builds old.db; copy its schema into cmd.db
+    old.dispose()
+    import shutil
+    shutil.copy(tmp_path / "old.db", db)
+    backend = Path(__file__).resolve().parents[1]
+    env = {"DATABASE_URL": f"sqlite:///{db}", "PATH": __import__("os").environ["PATH"], "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")}
+    done = subprocess.run([sys.executable, "-m", "app.migrate"], cwd=backend, env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    assert "ALTER TABLE orders ADD COLUMN cutlery" in done.stdout
+    assert "cutlery" in {c["name"] for c in inspect(eng).get_columns("orders")}
+    again = subprocess.run([sys.executable, "-m", "app.migrate"], cwd=backend, env=env, capture_output=True, text=True, timeout=60)
+    assert again.stdout.strip() == "nothing to change"
