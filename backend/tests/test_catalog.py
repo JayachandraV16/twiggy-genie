@@ -1,5 +1,7 @@
 from datetime import datetime
 
+import pytest
+
 from app.config import settings
 from app.services import catalog
 from app.services.eta import distance_km, eta_minutes, travel_minutes
@@ -165,3 +167,10 @@ def test_menu_for_user_flags_blocked_dishes(db, make_user):
     assert not menu["D2"]["allowed"] and "peanut" in menu["D2"]["blocked_reason"]
     assert not menu["D3"]["allowed"] and "diet" in menu["D3"]["blocked_reason"]
     assert catalog.menu_for_user(db, u, "R999") is None
+
+
+# ---- the public search must use the same allergen rule as everything else (aliases and "nuts") ----
+@pytest.mark.parametrize("word,hidden,shown", [("wheat", "D1", "D2"), ("nuts", "D2", "D1"), ("Peanuts", "D2", "D1")])
+def test_search_applies_allergen_words_and_aliases(db, word, hidden, shown):
+    found = ids(catalog.search_dishes(db, city="Bengaluru", exclude_allergens=[word], now=NOON))
+    assert hidden not in found and shown in found

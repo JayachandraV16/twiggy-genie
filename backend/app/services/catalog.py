@@ -58,10 +58,10 @@ def search_dishes(
         like = f"%{query}%"
         stmt = stmt.where(or_(Dish.name.ilike(like), Restaurant.name.ilike(like), Restaurant.cuisine.ilike(like)))
 
-    banned = {g.normalize_allergen(a) for a in (exclude_allergens or [])}
+    banned = g.banned_allergens([], exclude_allergens or [])  # one rule for every caller: aliases and "nuts" included
     out = []
     for d in db.scalars(stmt).unique():
-        if banned & {g.normalize_allergen(a) for a in d.allergens}:
+        if g.allergen_conflicts(d.allergens, banned):
             continue
         if diet is not None and not g.dish_fits_diet(diet, d.veg_type, d.jain_friendly):
             continue

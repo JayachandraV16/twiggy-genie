@@ -93,12 +93,12 @@ Order of work: 1a, then 1b (summary and instructions share one schema change), 1
       Written Fri 25: `backend/evals/scoring.py` (40 tests, mutation-checked), `run_eval.py`. Token counts now come from the
       providers (`usage` event), so cost is measured. Run 1 (40 intents, local server, real Gemini): 39 of 40, 0 violations.
       The one failure (#29) is explained below. Run 2 after the prompt fix: 40 of 40, 0 violations, 7 reached a preview. Numbers are in the README.
-- [ ] 12. Attack script against the live URL. Live run 1 (Fri 25, after migrate): 51 of 60 held. 7 fail = allergen words (Jay's fix). 2 fail = Cloudflare in front of Render answers 403 to SQL-looking text ('; DROP TABLE) before our app sees it, so the script marks them failed; the app itself is not tested by those two. Test users deleted from Neon (22). Written Fri 25 (`backend/evals/attack.py`, 52 attacks). First run on the
+- [ ] 12. Attack script against the live URL. Local run 2 (Fri 25, Jay's allergen fix, scratch server): 59 of 60 held; the one miss is inconclusive (every shellfish restaurant was closed at that hour), and shrimp, prawns and shell fish were proven on all 3000 dishes instead. Live run 1 (Fri 25, after migrate, before the fix): 51 of 60 held. 7 fail = allergen words (Jay's fix). 2 fail = Cloudflare in front of Render answers 403 to SQL-looking text ('; DROP TABLE) before our app sees it, so the script marks them failed; the app itself is not tested by those two. Test users deleted from Neon (22). Written Fri 25 (`backend/evals/attack.py`, 52 attacks). First run on the
       scratch server: 49 of 52 held. The 3 failures are in "Eval failures and fixes". Not yet run on the live URL.
       Do the next items only if all mandatory items work: "Try to break it" page, "Connect your assistant" page, voice.
 
 ## Sun 27
-- [ ] 13. README, ARCHITECTURE.md, secret check of the git history, incognito test,
+- [ ] 13. README and ARCHITECTURE.md: DONE Sat 26 (setup, env, test token, MCP connect steps, REST routes, feature status, eval runs 1-4, attack table; agent, web app and data model in ARCHITECTURE.md). Still to do: secret check of the git history, incognito test,
       20-minute mock walkthrough. Submit by 7 PM.
 
 If we are late, cut these items first: voice, preference memory, live push tracking,
@@ -182,7 +182,10 @@ Jay must do:
 Claude must do:
 - [x] Run the whole flow on Neon. Done on Tue 22 through the MCP client: search, menu, cart,
       preview, place, place twice (refused), track, cancel. The row lock worked on Postgres.
-- [ ] Test the race guard on `place_order` with two real parallel requests (needs Postgres).
+- [ ] Test the race guard on `place_order` with two real parallel requests (needs Postgres). OPEN (Fri 25): the unique constraint on `orders.confirmation_id` is proven with separate connections (150 of 150 on a file SQLite),
+      but the Postgres row lock (`with_for_update`) has never run in a real race, because SQLite ignores it. The test
+      `test_two_yes_messages_at_the_same_time_make_one_order` fails about 1 in 30 runs because `conftest.py` shares ONE SQLite connection
+      between threads (spurious 401 or 500, never two orders). Needs a local Postgres or a throwaway Neon branch. Not run on Neon.
 - [x] REST routes for cart, preview, place, track and cancel (step 10a). Not pushed yet.
 - [ ] Rate limits on `/api/eval/token` and chat (step 6 and step 9).
 - [ ] The README needs: setup, test logins, how to get a test token, feature status.
@@ -253,5 +256,17 @@ Design choices that we made without a rule in the brief. Check each one again at
 - Test note: `test_two_yes_messages_at_the_same_time_make_one_order` failed in 2 of 4 full runs while the eval was using the
   CPU. It passed 25 of 25 alone and 3 of 3 full runs on an idle machine. It depends on thread timing. Open.
 
+- Eval runs 3 and 4 (Fri 25, local code with Jay's allergen fix, real Gemini, scratch SQLite, `--pace 20`). Run 3: 39 of 40, 0 violations,
+  $0.0880 at list price ($0.0022 per intent). Run 4: 38 of 40, 0 violations, 2 errored, $0.0934 ($0.0023 per intent).
+  Run 3 miss, intent 4 ("something nice", veg, Delhi): Genie searched, added Pav Bhaji and showed a preview instead of asking one
+  clarifying question. The judge is right (a preview question is not a clarifying question; nothing was ordered). Not fixed: the prompt was
+  not changed to raise the score. It passed in run 2, run 4 and 2 reruns, and the failing model was gemini-3.5-flash-lite. Open: one model's
+  habit, decide if a prompt line is worth it.
+  Run 4 misses, intents 37 and 38: API limits, not logic. gemini-3.5-flash-lite answered 429 seven times, the chain moved to 3.1 and
+  3-flash-preview (429 once), Groq's small limit failed, and Genie said it could not reach its model (empty reply). Rerun of 4, 37 and 38 twice
+  (separate files `eval-rerun-4-37-38-a/b.json`): all pass. Lesson: the free daily limits are thin; do not run the eval and the attack script
+  on the same day as a demo. Pune biryani (intents 15 and 29): pass in runs 3 and 4 (2 or 3 searches, then an alternative or a question).
 ## Organiser answers
+
+
 

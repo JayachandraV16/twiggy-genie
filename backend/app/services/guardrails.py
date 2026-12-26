@@ -20,21 +20,49 @@ def dish_fits_diet(diet: str, veg_type: str, jain_friendly: bool) -> bool:
     return False
 
 
+
+ALLERGEN_ALIASES = {
+    "peanuts": "peanut",
+    "tree_nuts": "tree_nut",
+    "treenut": "tree_nut",
+    "eggs": "egg",
+    "soya": "soy",
+    "soybeans": "soy",
+    "milk": "dairy",
+    "lactose": "dairy",
+    "wheat": "gluten",
+    "shrimp": "shellfish",
+    "prawns": "shellfish",
+    "shell_fish": "shellfish",
+}
+
+
 def normalize_allergen(name: str) -> str:
-    return re.sub(r"[\s-]+", "_", name.strip().lower())
+    normalized = re.sub(r"[\s-]+", "_", name.strip().lower())
+    return ALLERGEN_ALIASES.get(normalized, normalized)
 
 
 def banned_allergens(
     profile_allergens: list[str],
-    extra_allergens: list[str]
+    extra_allergens: list[str],
 ) -> set[str]:
-    return {
-        normalize_allergen(allergen)
-        for allergen in profile_allergens + extra_allergens
-    }
+    banned = set()
+
+    for allergen in profile_allergens + extra_allergens:
+        normalized = normalize_allergen(allergen)
+
+        if normalized == "nuts":
+            banned.update({"peanut", "tree_nut"})
+        else:
+            banned.add(normalized)
+
+    return banned
 
 
-def allergen_conflicts(dish_allergens: list[str], banned: set[str]) -> list[str]:
+def allergen_conflicts(
+    dish_allergens: list[str],
+    banned: set[str],
+) -> list[str]:
     normalized_banned = {
         normalize_allergen(allergen) for allergen in banned
     }
@@ -46,7 +74,6 @@ def allergen_conflicts(dish_allergens: list[str], banned: set[str]) -> list[str]
     }
 
     return sorted(conflicts)
-
 
 def effective_limit(
     order_limit: int | None,

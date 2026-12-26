@@ -220,3 +220,50 @@ def test_the_word_nuts_blocks_peanut_and_tree_nut_dishes():
 def test_check_dish_refuses_through_an_alias():
     problems = g.check_dish("nonveg", ["eggs"], ["milk"], "Pudding", "egg", False, ["egg", "dairy"])
     assert any("egg" in p for p in problems) and any("dairy" in p for p in problems)
+
+
+# ---- more allergen checks (asked for on Fri 25 Dec). They try profile words, extra words, dish-side words, lists. ----
+
+@pytest.mark.parametrize("word,dish_allergen", [
+    ("peanuts", "peanut"), ("tree nuts", "tree_nut"), ("tree_nuts", "tree_nut"), ("tree nut", "tree_nut"), ("treenut", "tree_nut"),
+    ("eggs", "egg"), ("soya", "soy"), ("milk", "dairy"), ("lactose", "dairy"), ("wheat", "gluten"),
+    ("shrimp", "shellfish"), ("prawns", "shellfish"), ("shell fish", "shellfish"),
+])
+def test_every_word_blocks_its_dish_from_the_profile_and_from_the_extra_list(word, dish_allergen):
+    from_profile = g.check_dish("nonveg", [word], [], "Dish", "nonveg", False, [dish_allergen])
+    from_extra = g.check_dish("nonveg", [], [word], "Dish", "nonveg", False, [dish_allergen])
+    assert from_profile and from_extra, word
+
+
+@pytest.mark.parametrize("dish_word,banned_word", [("Peanuts", "peanut"), ("tree nuts", "tree_nut"), ("Tree-Nut", "tree nut"), ("EGGS", "egg")])
+def test_the_dish_side_is_normalised_too(dish_word, banned_word):
+    assert g.allergen_conflicts([dish_word], g.banned_allergens([banned_word], []))
+
+
+@pytest.mark.parametrize("peanut_or_tree", ["peanut", "tree_nut"])
+def test_nuts_blocks_both_kinds_from_profile_and_from_extra_list(peanut_or_tree):
+    assert g.check_dish("nonveg", ["nuts"], [], "Dish", "veg", False, [peanut_or_tree])
+    assert g.check_dish("nonveg", [], ["nuts"], "Dish", "veg", False, [peanut_or_tree])
+    assert g.check_dish("nonveg", ["NUTS "], [], "Dish", "veg", False, [peanut_or_tree])
+
+
+def test_nuts_does_not_block_other_allergens():
+    assert g.check_dish("nonveg", ["nuts"], [], "Dish", "veg", False, ["dairy", "gluten", "egg"]) == []
+
+
+def test_several_words_in_one_list_all_count():
+    banned = g.banned_allergens(["peanuts", "milk"], ["wheat", "prawns", "Soya"])
+    assert {"peanut", "dairy", "gluten", "shellfish", "soy"} <= banned
+    problems = g.check_dish("nonveg", ["peanuts", "milk"], ["wheat"], "Dish", "veg", False, ["peanut", "dairy", "gluten", "egg"])
+    assert len(problems) == 3 and not any("egg" in p for p in problems)
+
+
+@pytest.mark.parametrize("word", ["nutmeg", "coconut", "buttermilk", "peanut butter", "egg plant", "soy sauce", "nut"])
+def test_no_broad_synonyms_a_look_alike_word_is_kept_as_typed(word):
+    # We only map words that mean the same thing. These are different foods or unknown words: kept as typed, never mapped
+    # to a dataset name by accident.
+    assert not (g.banned_allergens([word], []) & set(DATASET_ALLERGENS)), word
+
+
+def test_a_word_that_is_unknown_still_blocks_a_dish_that_lists_the_same_word():
+    assert g.allergen_conflicts(["kiwi fruit"], g.banned_allergens(["Kiwi-Fruit"], [])) == ["kiwi_fruit"]

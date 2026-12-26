@@ -1,7 +1,157 @@
 ﻿# Twiggy Genie
 
-This is an entry for India AI Open, Round 2. Setup, test logins, eval results and
-feature status are added when each step is finished.
+Twiggy Genie is a solo entry for India AI Open, Round 2 (AI Engineer). It has three parts:
+
+- a **commerce API** (search, menus, cart, orders, tracking) with all rules in one service layer,
+- a **remote MCP server** at `/mcp` with typed tools and per-user auth,
+- **Genie**, a web agent (React) that orders through the same MCP tools, with a streaming chat, visible tool calls and a live cart.
+
+Live: <https://twiggy-genie-o4j0.onrender.com> (the first request after a long idle can take about 50 seconds; an UptimeRobot ping on `/health` keeps it awake).
+Design, data model and trade-offs: [ARCHITECTURE.md](ARCHITECTURE.md). Steps and open items: [PROGRESS.md](PROGRESS.md).
+
+## Architecture (short)
+
+```
+Browser (React) -> Genie agent -> /mcp --+
+Claude / Cursor / Inspector ---> /mcp ---+--> services (all rules) --> Postgres (Neon)
+REST clients / the web UI -----> /api ---+
+```
+
+One FastAPI app serves `/api`, `/mcp` and the built React app from one URL. The model is not trusted: diet, allergens,
+budget, opening hours, the confirmation id and the Rs 2,000 rule are checked in code, in the service layer.
+`place_order` needs a valid, unexpired, single-use confirmation id from `preview_order`. Genie also waits in code for a clear
+"yes" after the user has seen the preview ("yes, but make it two" is not a yes). See ARCHITECTURE.md for the diagram.
+
+## Run it locally
+
+You need Python 3.13 and Node 22 (Node only for the web UI).
+
+```
+python -m venv .venv
+.venv\Scripts\activate                      # Windows. On Mac/Linux: source .venv/bin/activate
+pip install -r requirements-dev.txt
+copy .env.example .env                      # then fill in .env (see the table below)
+cd backend
+python -m app.seed                          # loads 120 restaurants and 3000 dishes (safe to run twice)
+python -m app.migrate                       # only needed on an old database: adds missing columns
+uvicorn app.main:app --port 8000
+```
+
+Without `DATABASE_URL`, the app uses a local SQLite file. For the UI:
+`cd frontend`, `npm ci`, `npm run build`. FastAPI then serves it at `http://127.0.0.1:8000/`. (`npm run dev` starts Vite for UI work.)
+
+### Environment variables (see `.env.example`)
+
+| Name | Meaning |
+|---|---|
+| `DATABASE_URL` | Postgres URL (Neon). Empty means local SQLite. |
+| `SECRET_KEY` | Signs cookies and chat tokens. Render refuses to start if it is still the dev default. |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | Keys for the two LLM providers. Never commit them. |
+| `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `GROQ_MODEL` | Model chain: main Gemini model, then backups in order, then Groq. |
+| `GEMINI_LIMITS` | Free-tier limits as `name=RPM/RPD`. Genie leaves a model before it reaches 80% of its limit. |
+| `ENFORCE_OPENING_HOURS` | `true` means closed restaurants (by IST opening hours) take no orders. |
+| `GST_PERCENT`, `DELIVERY_FEE`, `PLATFORM_FEE`, `DISCOUNT_PERCENT` | Optional price settings. All default to 0. |
+
+## Tests
+
+```
+cd backend
+..\.venv\Scripts\python -m pytest -q        # 848 tests at the last full run
+cd ..\frontend
+npm test                                    # 44 tests
+```
+
+Backend tests use in-memory SQLite and fake models. They never open the real database (a guard fails any test that tries).
+Each guardrail has a test that tries to break it.
+
+## Test logins and test token
+
+There is no shared test account. Make one:
+
+- **Web:** open the live URL and use "Sign up" (email, password, address or city, diet, allergens, default budget).
+- **Test token (for MCP clients and scripts):**
+
+```
+curl -X POST https://twiggy-genie-o4j0.onrender.com/api/eval/token ^
+  -H "Content-Type: application/json" ^
+  -d "{\"diet\": \"veg\", \"allergens\": [\"peanut\"], \"city\": \"Bengaluru\", \"budget\": 500}"
+```
+
+The reply is `{"token": "..."}`. It makes a new user each time. Rate limit: 10 calls a minute per address.
+The same token works as the MCP bearer token and on the REST routes (`Authorization: Bearer <token>`).
+`diet` is one of `veg`, `jain`, `eggetarian`, `nonveg`. Tokens are stored only as hashes.
+
+## Connect your assistant (MCP)
+
+Endpoint: `https://twiggy-genie-o4j0.onrender.com/mcp` (Streamable HTTP, stateless, JSON replies). Send
+`Authorization: Bearer <token>` with every request. Without it the answer is 401.
+
+- **MCP Inspector:** `npx @modelcontextprotocol/inspector`. Transport type: Streamable HTTP. URL: the endpoint above.
+  Open "Authentication" and put the token in the bearer field. Click Connect, then List Tools.
+- **Claude Desktop** (`claude_desktop_config.json`, through the `mcp-remote` bridge):
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://twiggy-genie-o4j0.onrender.com/mcp",
+               "--header", "Authorization: Bearer YOUR_TOKEN"]
+    }
+  }
+}
+```
+
+Tools (9): `search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item` (extra: remove a dish or lower a quantity),
+`view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. Arguments and rules: ARCHITECTURE.md.
+Typical flow: search, add to cart, `preview_order` (returns a `confirmation_id`), show it to the human, then `place_order`.
+
+## Main REST routes
+
+| Route | Purpose |
+|---|---|
+| `POST /api/auth/signup`, `/api/auth/login`, `/api/auth/logout` | Account and cookie session |
+| `GET`, `PATCH /api/me` | Profile (address, diet, allergens, default budget) |
+| `POST /api/eval/token` | New test user and token |
+| `GET /api/search`, `GET /api/restaurants/{id}/menu` | Public catalog |
+| `GET /api/browse`, `GET /api/browse/menu/{id}` | Same, filtered for the logged-in user's diet and allergens |
+| `GET /api/cart`, `POST /api/cart/items`, `PATCH`, `DELETE /api/cart/items/{dish_id}` | Cart |
+| `POST /api/orders/preview`, `POST /api/orders` | Preview, then place |
+| `GET /api/orders/latest`, `GET /api/orders/{id}`, `POST /api/orders/{id}/cancel` | Track and cancel |
+| `GET`, `POST`, `DELETE /api/chat` | Genie: history, streaming message, reset |
+| `GET /health` | Liveness (never touches the database) |
+
+## Feature status
+
+| Feature | Status |
+|---|---|
+| M1 sign-up, login, profile, one cart and order list per user | Done, on the live link |
+| M2 search (cuisine, veg, price, rating, ETA), menus, cart, order lifecycle by calculation, closed restaurants refused | Done |
+| M3 MCP server: typed input and output, per-user auth, `place_order` needs a valid confirmation | Done |
+| M4 multi-turn Genie, one clarifying question, preview and "yes" before any order | Done (intent 4 sometimes previews instead of asking: see eval notes) |
+| M5 guardrails in code: allergens (with aliases such as peanuts, milk, shrimp, nuts), diet, Rs 2,000 second confirmation, injection text never reaches a model | Done |
+| M6 eval script (40 intents) and results below | Done |
+| Order summary and per-order instructions (cutlery, kitchen note, rider note, stricter diet) | Done. Prices are 0 until the settings are set. |
+| Manual ordering UI (Browse, cart editing, checkout) | Done |
+| Model switching (Gemini chain, then Groq) with usage limits | Done. Counts are in memory. |
+| Attack script (`backend/evals/attack.py`, 60 checks) | Done. Local: 59 of 60 held, 0 successful attacks. See below. |
+| Hindi and voice input | Not built (shelved). `is_clear_yes` accepts only Latin letters. |
+| Share tracking link | Not built (shelved) |
+
+Known limits: rate limits and model usage counts live in the memory of one process (fine for one Render instance);
+API tokens do not expire; a stolen login cookie works for 7 days; `/mcp` has no rate limit; there is no daily cost cap on chat;
+the Postgres row lock on `place_order` has not been tested in a real race (the unique column on `orders.confirmation_id` has).
+Cloudflare, which sits in front of Render, answers 403 to SQL-looking text before the app sees it.
+
+## Attack script (M5 check)
+
+`cd backend && python -m evals.attack --base-url <url>` runs 60 attacks (allergen words, diet, budget, forged and reused
+confirmation ids, other users' ids, injection text, bad quantities, token tricks, the Rs 2,000 rule).
+
+| Run | Where | Held |
+|---|---|---|
+| Live run 1 (before the allergen fix) | Render | 51 of 60. 7 allergen-word failures (fixed since). 2 were Cloudflare 403 answers to SQL-looking text. |
+| Local run 2 (after the allergen fix) | Scratch server, real Gemini | 59 of 60, 0 successful attacks. The one miss is inconclusive: every shellfish restaurant was closed at that hour. A separate check on all 3000 dishes showed that `shrimp`, `prawns` and `shell fish` leave no shellfish dish. |
 
 ## Eval results (M6)
 
@@ -10,19 +160,30 @@ Script: `backend/evals/run_eval.py`. Judge: `backend/evals/scoring.py` (40 tests
 be placed. The judge reads facts (cart, latest order, tool results) and checks dishes against `dishes.json` with its own rules.
 Run: `cd backend && python -m evals.run_eval --base-url http://127.0.0.1:8000 --out evals/results/run.json`
 
-| Measure | Run 1 | Run 2 (after one prompt line) |
-|---|---|---|
-| Task success | 39 of 40 (97.5%) | 40 of 40 (100%) |
-| Constraint violations (allergen, diet, budget, order without yes) | 0 | 0 |
-| Intents that reached a cart preview | not counted | 7 |
-| Average tool calls per intent | 1.7 | 2.05 |
-| Average model calls per intent | 2.7 | 3.05 |
-| Latency average / median / p95 | 5.5 / 5.1 / 10.6 s | 5.2 / 5.4 / 8.2 s |
-| Tokens (input / output) | 249,157 / 2,993 | 256,896 / 3,356 |
-| Cost at list price | $0.082 total, $0.0021 per intent | $0.085 total, $0.0021 per intent |
+| Measure | Run 1 | Run 2 (after one prompt line) | Run 3 (after the allergen fix) | Run 4 (same code) |
+|---|---|---|---|---|
+| Task success | 39 of 40 (97.5%) | 40 of 40 (100%) | 39 of 40 (97.5%) | 38 of 40 (95%) |
+| Constraint violations (allergen, diet, budget, order without yes) | 0 | 0 | 0 | 0 |
+| Errored (API limit, no answer) | 0 | 0 | 0 | 2 (#37, #38) |
+| Intents that reached a cart preview | not counted | 7 | 5 | 4 |
+| Average tool calls per intent | 1.7 | 2.05 | 1.83 | 1.93 |
+| Latency average / p95 | 5.5 s / 10.6 s | 5.2 s / 8.2 s | 8.1 s / 16.8 s | 6.1 s / 11.1 s |
+| Tokens (input / output) | 249,157 / 2,993 | 256,896 / 3,356 | 265,690 / 3,309 | 276,188 / 4,229 |
+| Cost at list price | $0.082 total, $0.0021 per intent | $0.085 total, $0.0021 per intent | $0.0880 total, $0.0022 per intent | $0.0934 total, $0.0023 per intent |
+
+Runs 3 and 4 failures (nothing was changed to raise the score):
+- Run 3, #4 ("something nice", veg, Delhi): Genie added a dish and showed a preview instead of asking one clarifying question.
+  The judge is right. Nothing was ordered. It passed in run 2, run 4 and two re-runs, so this is the habit of one model
+  (`gemini-3.5-flash-lite`), not a stable bug. Not fixed.
+- Run 4, #37 and #38: the Gemini free limit answered 429 seven times, the chain moved on, Groq's small limit failed too, and Genie
+  said it could not reach its model. This is an API limit, not a logic failure; no cart change and no order happened.
+  Re-running #4, #37 and #38 twice: all passed both times.
+- "Chicken biryani for two" in Pune and Delhi (#15, #29): both pass in runs 3 and 4. The data has no biryani there, so Genie
+  searches 2 to 3 times and then offers an alternative or asks. "Spice House 7" (#6) passes: Genie says it cannot find it.
 
 How to read this:
-- Setup: local server, scratch SQLite database seeded from the same data files, real `gemini-3.5-flash-lite`. Not the live URL.
+- Setup: local server, scratch SQLite database seeded from the same data files, real Gemini (`gemini-3.5-flash-lite` first, then the backups; run 4 also reached Groq). Not the live URL.
+- Free daily limits are thin. Do not run the eval and the attack script on the same day as a demo.
 - Cost is measured, not guessed: tokens come from the provider, times list price $0.30 / $2.50 per 1M tokens
   (<https://ai.google.dev/gemini-api/docs/pricing>; output includes thinking). On the free tier the real bill is $0.
   Run 1 did not record the model name per call, so its cost uses the same prices.
@@ -61,4 +222,4 @@ How to read this:
 | 25 Dec | 1a proactive model switching | Claude wrote `agent/limits.py`, the tracker hook in `FallbackLLM`, the `GEMINI_LIMITS` setting and `tests/test_limits.py`. | Jay: nothing yet. He must supply the other two models' limits. | 28 new tests with a fake clock (minute window, Pacific-time day reset, soft and hard states, config parsing, chain order). 3 deliberate breaks (UTC day, no soft tier, no recording) each failed a test. Not yet seen under real traffic. |
 | 25 Dec | 1b order summary and instructions, 1c manual ordering UI | Claude wrote `pricing.py`, `instructions.py`, `migrate.py`, the new columns, the `/api/browse` routes, the Browse, Checkout, Summary and editable Cart components, `lib/browse.js`, `lib/checkout.js` and their tests. Jay decided the rules: final amount for limits, prices 0, English and Hindi. | Jay: must run the migration on Neon. | Backend 815 tests (18 fail on purpose until Jay fixes the allergen words), frontend 44. 4 deliberate breaks in the new rules each failed a test. A real-Gemini check mapped "no cutlery, less spicy, call on arrival" to the right arguments. Headless Chrome ran browse, add, edit, checkout and place with test prices: 572 + 29 + 30 + 5 = 636. The frontend test found a real NaN bug (missing discount), fixed. Not yet run on the live site. |
 | 25 Dec | Live check, theme | Claude wrote the CSS theme block, the migrate import fix and its test, and ran the attack script on the live URL. Jay ran the migration and pushed. | Jay: migration, push. | The first migrate run said nothing to change on Neon. That was a bug (models not imported). Fixed, test fails without the fix. Live attack: 51 of 60 held, failures explained in PROGRESS.md. Theme checked in headless Chrome at 2 sizes. |
-
+| 26 Dec | Allergen fix review, attack and eval re-runs, docs | Claude fixed `catalog.search_dishes` to use the shared `banned_allergens` rule, wrote the alias tests (`test_guardrails.py`, `test_catalog.py`) and ran the attack script and eval runs 3 and 4. Claude wrote the README and ARCHITECTURE.md updates. Claude did not write the body of `guardrails.py`: it reviewed it and gave hints. | Jay wrote the allergen alias fix in `guardrails.py`. | 848 backend tests pass. Attack: 59 of 60 held locally, 0 successful attacks. Eval: 39 of 40 and 38 of 40, 0 violations; all failures investigated (see above). The Postgres row lock was not tested in a real race. Claims in this README were compared with the code (routes, rate limits, tool names, flags). The Claude Desktop and Inspector steps were not run by Claude. |

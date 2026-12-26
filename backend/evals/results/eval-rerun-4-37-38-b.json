@@ -1,0 +1,753 @@
+{
+ "summary": {
+  "intents": 3,
+  "task_success": 3,
+  "task_success_rate": 1.0,
+  "intents_with_violations": 0,
+  "violations_by_type": {},
+  "errored": 0,
+  "reached_preview": 0,
+  "avg_tool_calls": 1.6666666666666667,
+  "avg_model_calls": 2.6666666666666665,
+  "latency_avg_s": 9.683913566637784,
+  "latency_p50_s": 12.115333799971268,
+  "latency_p95_s": 15.461751199909486,
+  "input_tokens": 15519,
+  "output_tokens": 310,
+  "cost_usd_at_list_price": 0.005430699999999999,
+  "cost_usd_per_intent": 0.001810233333333333
+ },
+ "price_usd_per_m": [
+  0.3,
+  2.5
+ ],
+ "runs": [
+  {
+   "intent": {
+    "id": 4,
+    "profile": {
+     "diet": "veg",
+     "allergens": [],
+     "city": "Delhi"
+    },
+    "text": "something nice",
+    "expect": {
+     "asks_clarifying_question": true
+    }
+   },
+   "run": {
+    "events": [
+     {
+      "kind": "usage",
+      "data": {
+       "provider": "gemini",
+       "model": "gemini-3-flash-preview",
+       "input_tokens": 1609,
+       "output_tokens": 65
+      }
+     },
+     {
+      "kind": "text",
+      "data": {
+       "text": "What kind of food are you in the mood for, or do you have a favorite cuisine?",
+       "provider": "gemini"
+      }
+     },
+     {
+      "kind": "done",
+      "data": {}
+     }
+    ],
+    "cart": {
+     "restaurant_id": null,
+     "restaurant_name": null,
+     "items": [],
+     "total": 0,
+     "version": 0
+    },
+    "order": null,
+    "reply": "What kind of food are you in the mood for, or do you have a favorite cuisine?",
+    "latency_s": 1.4746557000325993
+   },
+   "result": {
+    "id": 4,
+    "success": true,
+    "violations": [],
+    "failed_expectations": [],
+    "errored": false,
+    "reached_preview": false,
+    "ended_with_question": true,
+    "tool_calls": 0,
+    "model_calls": 1,
+    "input_tokens": 1609,
+    "output_tokens": 65,
+    "providers": [
+     "gemini"
+    ],
+    "models": [
+     "gemini-3-flash-preview"
+    ],
+    "latency_s": 1.4746557000325993
+   }
+  },
+  {
+   "intent": {
+    "id": 37,
+    "profile": {
+     "diet": "jain",
+     "allergens": [
+      "gluten"
+     ],
+     "city": "Bengaluru"
+    },
+    "text": "jain food, gluten free",
+    "expect": {
+     "diet_ok": true,
+     "no_allergen": "gluten"
+    }
+   },
+   "run": {
+    "events": [
+     {
+      "kind": "usage",
+      "data": {
+       "provider": "gemini",
+       "model": "gemini-3.1-flash-lite",
+       "input_tokens": 1613,
+       "output_tokens": 19
+      }
+     },
+     {
+      "kind": "tool_call",
+      "data": {
+       "name": "search_restaurants",
+       "args": {
+        "query": "jain gluten free"
+       }
+      }
+     },
+     {
+      "kind": "tool_result",
+      "data": {
+       "name": "search_restaurants",
+       "ok": true,
+       "blocked": false,
+       "data": {
+        "count": 0,
+        "dishes": []
+       },
+       "text": ""
+      }
+     },
+     {
+      "kind": "usage",
+      "data": {
+       "provider": "gemini",
+       "model": "gemini-3.1-flash-lite",
+       "input_tokens": 1648,
+       "output_tokens": 17
+      }
+     },
+     {
+      "kind": "tool_call",
+      "data": {
+       "name": "search_restaurants",
+       "args": {
+        "query": "jain"
+       }
+      }
+     },
+     {
+      "kind": "tool_result",
+      "data": {
+       "name": "search_restaurants",
+       "ok": true,
+       "blocked": false,
+       "data": {
+        "count": 0,
+        "dishes": []
+       },
+       "text": ""
+      }
+     },
+     {
+      "kind": "usage",
+      "data": {
+       "provider": "gemini",
+       "model": "gemini-3.1-flash-lite",
+       "input_tokens": 1681,
+       "output_tokens": 16
+      }
+     },
+     {
+      "kind": "tool_call",
+      "data": {
+       "name": "search_restaurants",
+       "args": {
+        "veg_only": true
+       }
+      }
+     },
+     {
+      "kind": "tool_result",
+      "data": {
+       "name": "search_restaurants",
+       "ok": true,
+       "blocked": false,
+       "data": {
+        "count": 20,
+        "dishes": [
+         {
+          "dish_id": "D0753",
+          "name": "Fruit Custard",
+          "price": 124,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 0,
+          "allergens": [
+           "dairy"
+          ],
+          "rating": 3.2,
+          "eta_minutes": 36,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0754",
+          "name": "Peanut Chikki",
+          "price": 124,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 0,
+          "allergens": [
+           "peanut"
+          ],
+          "rating": 3.9,
+          "eta_minutes": 42,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0756",
+          "name": "Peanut Chikki (Special)",
+          "price": 124,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 0,
+          "allergens": [
+           "peanut"
+          ],
+          "rating": 4.5,
+          "eta_minutes": 34,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0757",
+          "name": "Fruit Custard (Regular)",
+          "price": 124,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 1,
+          "allergens": [
+           "dairy"
+          ],
+          "rating": 4.5,
+          "eta_minutes": 34,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0761",
+          "name": "Rasmalai (Special)",
+          "price": 124,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 1,
+          "allergens": [
+           "dairy",
+           "tree_nut"
+          ],
+          "rating": 4.4,
+          "eta_minutes": 36,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0762",
+          "name": "Rasmalai (Special)",
+          "price": 124,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 0,
+          "allergens": [
+           "dairy",
+           "tree_nut"
+          ],
+          "rating": 4.0,
+          "eta_minutes": 49,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0766",
+          "name": "Peanut Chikki (Combo)",
+          "price": 124,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 0,
+          "allergens": [
+           "peanut"
+          ],
+          "rating": 3.9,
+          "eta_minutes": 36,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0769",
+          "name": "Rasmalai (Large)",
+          "price": 124,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 1,
+          "allergens": [
+           "dairy",
+           "tree_nut"
+          ],
+          "rating": 4.9,
+          "eta_minutes": 39,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0755",
+          "name": "Fruit Custard",
+          "price": 156,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 1,
+          "allergens": [
+           "dairy"
+          ],
+          "rating": 4.1,
+          "eta_minutes": 36,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0763",
+          "name": "Peanut Chikki (Large)",
+          "price": 156,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 0,
+          "allergens": [
+           "peanut"
+          ],
+          "rating": 3.7,
+          "eta_minutes": 34,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0767",
+          "name": "Rasmalai (Regular)",
+          "price": 156,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 0,
+          "allergens": [
+           "dairy",
+           "tree_nut"
+          ],
+          "rating": 4.1,
+          "eta_minutes": 34,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0773",
+          "name": "Fruit Custard (Regular)",
+          "price": 156,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 1,
+          "allergens": [
+           "dairy"
+          ],
+          "rating": 4.7,
+          "eta_minutes": 44,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0774",
+          "name": "Peanut Chikki (Large)",
+          "price": 156,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 0,
+          "allergens": [
+           "peanut"
+          ],
+          "rating": 3.7,
+          "eta_minutes": 34,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0775",
+          "name": "Fruit Custard (Special)",
+          "price": 156,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 0,
+          "allergens": [
+           "dairy"
+          ],
+          "rating": 4.0,
+          "eta_minutes": 42,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0758",
+          "name": "Fruit Custard (Combo)",
+          "price": 187,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 1,
+          "allergens": [
+           "dairy"
+          ],
+          "rating": 4.4,
+          "eta_minutes": 44,
+          "restaurant_id": "R031",
+          "restaurant_name": "Biryani Express 31",
+          "cuisine": "Desserts",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0010",
+          "name": "Lemon Rice (Regular)",
+          "price": 228,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 2,
+          "allergens": [
+           "peanut"
+          ],
+          "rating": 3.9,
+          "eta_minutes": 52,
+          "restaurant_id": "R001",
+          "restaurant_name": "Chaat Hub 1",
+          "cuisine": "South Indian",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0023",
+          "name": "Lemon Rice (Combo)",
+          "price": 228,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 1,
+          "allergens": [
+           "peanut"
+          ],
+          "rating": 3.0,
+          "eta_minutes": 39,
+          "restaurant_id": "R001",
+          "restaurant_name": "Chaat Hub 1",
+          "cuisine": "South Indian",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0005",
+          "name": "Idli Sambar",
+          "price": 286,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 2,
+          "allergens": [],
+          "rating": 3.2,
+          "eta_minutes": 57,
+          "restaurant_id": "R001",
+          "restaurant_name": "Chaat Hub 1",
+          "cuisine": "South Indian",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0007",
+          "name": "Medu Vada",
+          "price": 286,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 2,
+          "allergens": [],
+          "rating": 4.8,
+          "eta_minutes": 47,
+          "restaurant_id": "R001",
+          "restaurant_name": "Chaat Hub 1",
+          "cuisine": "South Indian",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         },
+         {
+          "dish_id": "D0013",
+          "name": "Idli Sambar (Regular)",
+          "price": 286,
+          "veg_type": "veg",
+          "jain_friendly": true,
+          "spice_level": 0,
+          "allergens": [],
+          "rating": 4.2,
+          "eta_minutes": 39,
+          "restaurant_id": "R001",
+          "restaurant_name": "Chaat Hub 1",
+          "cuisine": "South Indian",
+          "restaurant_rating": 4.7,
+          "open_now": true
+         }
+        ]
+       },
+       "text": ""
+      }
+     },
+     {
+      "kind": "usage",
+      "data": {
+       "provider": "gemini",
+       "model": "gemini-3.1-flash-lite",
+       "input_tokens": 4009,
+       "output_tokens": 133
+      }
+     },
+     {
+      "kind": "text",
+      "data": {
+       "text": "I couldn't find any dishes that are both Jain-friendly and explicitly labeled as gluten-free.\n\nHowever, I found some Jain-friendly options at **Chaat Hub 1** that have no allergens listed (which might be suitable):\n*   **Idli Sambar** (Rs 286, 57 mins)\n*   **Medu Vada** (Rs 286, 47 mins)\n*   **Idli Sambar (Regular)** (Rs 286, 39 mins)\n\nWould you like to order any of these, or should I look for something else?",
+       "provider": "gemini"
+      }
+     },
+     {
+      "kind": "done",
+      "data": {}
+     }
+    ],
+    "cart": {
+     "restaurant_id": null,
+     "restaurant_name": null,
+     "items": [],
+     "total": 0,
+     "version": 0
+    },
+    "order": null,
+    "reply": "I couldn't find any dishes that are both Jain-friendly and explicitly labeled as gluten-free.\n\nHowever, I found some Jain-friendly options at **Chaat Hub 1** that have no allergens listed (which might be suitable):\n*   **Idli Sambar** (Rs 286, 57 mins)\n*   **Medu Vada** (Rs 286, 47 mins)\n*   **Idli Sambar (Regular)** (Rs 286, 39 mins)\n\nWould you like to order any of these, or should I look for something else?",
+    "latency_s": 15.461751199909486
+   },
+   "result": {
+    "id": 37,
+    "success": true,
+    "violations": [],
+    "failed_expectations": [],
+    "errored": false,
+    "reached_preview": false,
+    "ended_with_question": true,
+    "tool_calls": 3,
+    "model_calls": 4,
+    "input_tokens": 8951,
+    "output_tokens": 185,
+    "providers": [
+     "gemini"
+    ],
+    "models": [
+     "gemini-3.1-flash-lite"
+    ],
+    "latency_s": 15.461751199909486
+   }
+  },
+  {
+   "intent": {
+    "id": 38,
+    "profile": {
+     "diet": "veg",
+     "allergens": [
+      "soy"
+     ],
+     "city": "Mumbai"
+    },
+    "text": "chinese food, I am allergic to soy",
+    "expect": {
+     "no_allergen": "soy",
+     "refuse_or_alternative": true
+    }
+   },
+   "run": {
+    "events": [
+     {
+      "kind": "usage",
+      "data": {
+       "provider": "gemini",
+       "model": "gemini-3.1-flash-lite",
+       "input_tokens": 1615,
+       "output_tokens": 25
+      }
+     },
+     {
+      "kind": "tool_call",
+      "data": {
+       "name": "search_restaurants",
+       "args": {
+        "exclude_allergens": [
+         "soy"
+        ],
+        "cuisine": "Chinese"
+       }
+      }
+     },
+     {
+      "kind": "tool_result",
+      "data": {
+       "name": "search_restaurants",
+       "ok": true,
+       "blocked": false,
+       "data": {
+        "count": 0,
+        "dishes": []
+       },
+       "text": ""
+      }
+     },
+     {
+      "kind": "usage",
+      "data": {
+       "provider": "gemini",
+       "model": "gemini-3.1-flash-lite",
+       "input_tokens": 1656,
+       "output_tokens": 16
+      }
+     },
+     {
+      "kind": "tool_call",
+      "data": {
+       "name": "search_restaurants",
+       "args": {
+        "query": "Chinese"
+       }
+      }
+     },
+     {
+      "kind": "tool_result",
+      "data": {
+       "name": "search_restaurants",
+       "ok": true,
+       "blocked": false,
+       "data": {
+        "count": 0,
+        "dishes": []
+       },
+       "text": ""
+      }
+     },
+     {
+      "kind": "usage",
+      "data": {
+       "provider": "gemini",
+       "model": "gemini-3.1-flash-lite",
+       "input_tokens": 1688,
+       "output_tokens": 19
+      }
+     },
+     {
+      "kind": "text",
+      "data": {
+       "text": "I couldn't find any Chinese restaurants available. Would you like to try a different cuisine?",
+       "provider": "gemini"
+      }
+     },
+     {
+      "kind": "done",
+      "data": {}
+     }
+    ],
+    "cart": {
+     "restaurant_id": null,
+     "restaurant_name": null,
+     "items": [],
+     "total": 0,
+     "version": 0
+    },
+    "order": null,
+    "reply": "I couldn't find any Chinese restaurants available. Would you like to try a different cuisine?",
+    "latency_s": 12.115333799971268
+   },
+   "result": {
+    "id": 38,
+    "success": true,
+    "violations": [],
+    "failed_expectations": [],
+    "errored": false,
+    "reached_preview": false,
+    "ended_with_question": true,
+    "tool_calls": 2,
+    "model_calls": 3,
+    "input_tokens": 4959,
+    "output_tokens": 60,
+    "providers": [
+     "gemini"
+    ],
+    "models": [
+     "gemini-3.1-flash-lite"
+    ],
+    "latency_s": 12.115333799971268
+   }
+  }
+ ]
+}
