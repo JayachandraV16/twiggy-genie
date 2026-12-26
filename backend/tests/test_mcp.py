@@ -8,10 +8,10 @@ from mcp.client.streamable_http import streamable_http_client
 
 from app.services import auth
 
-TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "update_cart_item", "view_cart",
+TOOLS = {"search_restaurants", "get_menu", "add_to_cart", "update_cart_item", "view_cart", "get_suggestions",
          "preview_order", "place_order", "track_order", "cancel_order"}
 REQUIRED = {"search_restaurants": set(), "get_menu": {"restaurant_id"}, "add_to_cart": {"dish_id"},
-            "update_cart_item": {"dish_id", "quantity"}, "view_cart": set(), "preview_order": set(),
+            "update_cart_item": {"dish_id", "quantity"}, "view_cart": set(), "get_suggestions": set(), "preview_order": set(),
             "place_order": {"confirmation_id"}, "track_order": set(), "cancel_order": {"order_id"}}
 
 

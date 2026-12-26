@@ -1,4 +1,4 @@
-"""The MCP server: nine tools over the same services as the REST API.
+"""The MCP server: ten tools over the same services as the REST API.
 
 Each tool: find the user from the bearer token, call a service, turn RuleError into ToolError.
 No rule lives here. Inputs are typed by the function signature, outputs by the models below.
@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.models import User
-from app.services import auth, cart, catalog, orders, tracking
+from app.services import auth, cart, catalog, orders, suggestions, tracking
 from app.services.errors import RuleError
 
 NO_TOKEN = ("Missing or invalid bearer token. Send the header 'Authorization: Bearer <token>'. "
@@ -143,6 +143,16 @@ class CancelOutput(BaseModel):
     status: str
 
 
+class UsualDish(Dish):
+    times_ordered: int = Field(description="How many of the user's past orders had this dish")
+
+
+class SuggestionsOutput(BaseModel):
+    meal_period: str = Field(description="breakfast, lunch, snacks, dinner or late night (India time)")
+    usuals: list[UsualDish] = Field(description="Dishes the user ordered before, most often first. Can be empty")
+    time_picks: list[Dish] = Field(description="Well-rated dishes that suit this time of day")
+
+
 Allergens = Annotated[list[str] | None, Field(description="Extra allergens to avoid for this order only")]
 MaxTotal = Annotated[int | None, Field(description="A hard spending limit in rupees for this order")]
 
@@ -247,6 +257,12 @@ def build_mcp(session_factory: Callable[[], Session]) -> MCPServer:
     ) -> TrackOutput:
         """The status and time left of an order."""
         return run(ctx, lambda db, user: TrackOutput(**tracking.track_order(db, user, order_id)))
+
+    @mcp.tool()
+    def get_suggestions(ctx: Context) -> SuggestionsOutput:
+        """Ideas: the user's usual dishes from past orders, and dishes that suit this time of day. Only dishes the
+        user may eat and that are open now. This only suggests. Adding to the cart still needs add_to_cart."""
+        return run(ctx, lambda db, user: SuggestionsOutput(**suggestions.suggestions(db, user)))
 
     @mcp.tool()
     def cancel_order(ctx: Context, order_id: str) -> CancelOutput:

@@ -32,8 +32,8 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 copy .env.example .env                      # then fill in .env (see the table below)
 cd backend
-python -m app.seed                          # loads 120 restaurants and 3000 dishes (safe to run twice)
-python -m app.migrate                       # only needed on an old database: adds missing columns
+python -m app.seed                          # creates the tables and loads 120 restaurants and 3000 dishes (safe to run twice)
+python -m app.migrate                       # only for an OLD database: creates new tables, adds new columns (see "Database setup")
 uvicorn app.main:app --port 8000
 ```
 
@@ -51,18 +51,58 @@ Without `DATABASE_URL`, the app uses a local SQLite file. For the UI:
 | `GEMINI_LIMITS` | Free-tier limits as `name=RPM/RPD`. Genie leaves a model before it reaches 80% of its limit. |
 | `ENFORCE_OPENING_HOURS` | `true` means closed restaurants (by IST opening hours) take no orders. |
 | `GST_PERCENT`, `DELIVERY_FEE`, `PLATFORM_FEE`, `DISCOUNT_PERCENT` | Optional price settings. All default to 0. |
+| `MCP_URL` | Optional. Where Genie reaches our own `/mcp`. Empty means `http://127.0.0.1:$PORT/mcp`, which is right on Render. |
+| `PORT`, `RENDER` | Set by Render. `RENDER` turns on the start-up check (no dev `SECRET_KEY`, no SQLite). Do not set them yourself. |
+
+`.env` is in `.gitignore`. `.env.example` lists the names and has no real values. The app reads `.env` from the repo root, wherever you start it.
 
 ## Tests
 
 ```
 cd backend
-..\.venv\Scripts\python -m pytest -q        # 848 tests at the last full run
+..\.venv\Scripts\python -m pytest -q        # 966 tests at the last full run (26 Dec): 966 passed, 0 failed, 0 skipped
 cd ..\frontend
-npm test                                    # 44 tests
+npm test                                    # 44 tests: 44 passed, 0 failed, 0 skipped (26 Dec). They cover the logic in src/lib only, not the components.
 ```
 
+One backend test, `test_two_yes_messages_at_the_same_time_make_one_order`, fails in about 1 run in 20 (see "Known limits"). Every other test is stable.
 Backend tests use in-memory SQLite and fake models. They never open the real database (a guard fails any test that tries).
+A normal run gives **966 passed, 25 skipped**. The 25 skipped tests are `tests/test_postgres.py`. They need a LOCAL throwaway PostgreSQL and run only when `TWIGGY_TEST_PG_URL` is set
+(`postgresql+psycopg://user@127.0.0.1:PORT/some_test_db`; the host must be local and the database name must contain "test", or the tests refuse to run). They delete all rows in that database.
+With the variable set, the whole backend suite gave **991 passed, 0 failed, 0 skipped** (26 Dec).
 Each guardrail has a test that tries to break it.
+
+## Database setup and migrations
+
+- **Engine:** PostgreSQL on Neon in production (`DATABASE_URL=postgresql+psycopg://user:pass@host/db?sslmode=require`). Local SQLite when
+  `DATABASE_URL` is empty. Tests use in-memory SQLite.
+- **New database:** `cd backend && python -m app.seed`. It creates every table (`create_all`) and loads the data. It is safe to run twice.
+- **Existing database after a code change:** `cd backend && python -m app.migrate`. It creates missing tables and adds missing columns,
+  and prints each `ALTER TABLE` it runs (or "nothing to change"). It never drops or changes anything. A new column must be nullable or
+  have a default. Run it **before** you deploy code that reads the new columns. Old code ignores new columns, so running it first is safe.
+- **Open on the next release:** the new code adds the table `group_links` and the column `cart_items.added_by`. Run `python -m app.migrate`
+  on Neon before you push. That has not been done on Neon (Neon was not touched). On a throwaway local PostgreSQL 18.6 the same step was run on a copy of the
+  last released schema (commit `86a98ff`) with real rows: it ran one statement, `ALTER TABLE cart_items ADD COLUMN added_by VARCHAR(200)`, created `group_links`, and changed no existing row.
+  Know this: `migrate` prints only the `ALTER` lines. It does not print the tables that it creates, so on an empty database it says "nothing to change".
+  It also never adds an index, a constraint or a foreign key to a table that already exists, only columns.
+- There is no migration tool and no way to undo a migration. For a bigger change, make a fresh database.
+
+## Deploy (Render and Neon)
+
+The service is one Docker image (`Dockerfile`): a Node stage builds the web app, and the Python stage serves it with the API and `/mcp`.
+
+1. **Neon:** make a project, copy the connection string into `DATABASE_URL` (with the `postgresql+psycopg://` prefix). Run the seed, then the migration if the database is old.
+2. **Render:** a new Web Service from the GitHub repo, runtime Docker, free plan. Set the environment variables: `DATABASE_URL`, `SECRET_KEY`
+   (32 or more random characters), `GEMINI_API_KEY`, `GROQ_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `GROQ_MODEL`, `GEMINI_LIMITS`.
+   Render sets `PORT` and `RENDER`. The app refuses to start with the dev `SECRET_KEY`, a short one, or SQLite.
+3. **Health check:** path `/health`. It never touches the database. An uptime monitor that calls it every 5 minutes keeps the free
+   plan awake (a cold start takes about 50 seconds).
+4. **Deploy:** push to the branch that Render watches. Check `/health`, then the smoke test below.
+
+Smoke test after a deploy (use only a new eval user, never real user data. There is no delete route: the eval user stays until you remove it by hand in the Neon SQL editor):
+`GET /health` is 200; `GET /openapi.json` lists the routes that you expect; `POST /api/eval/token` gives a token; `POST /mcp` with no token gives 401;
+with the token, `tools/list` shows all 10 tools; search, add a dish, `preview_order`, then `place_order` with a fake id is refused;
+`place_order` with the real id places one order; the same id again is refused; `GET /api/orders/latest` shows PLACED.
 
 ## Test logins and test token
 
@@ -102,9 +142,42 @@ Endpoint: `https://twiggy-genie-o4j0.onrender.com/mcp` (Streamable HTTP, statele
 }
 ```
 
-Tools (9): `search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item` (extra: remove a dish or lower a quantity),
-`view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`. Arguments and rules: ARCHITECTURE.md.
-Typical flow: search, add to cart, `preview_order` (returns a `confirmation_id`), show it to the human, then `place_order`.
+Tools (10 in the working tree; the live site has the first 9):
+
+| Tool | Does |
+|---|---|
+| `search_restaurants` | Dishes that match your filters (cuisine, veg, price, rating, spice, ETA, allergens), hidden if they break the user's diet or allergens, with price and ETA |
+| `get_menu` | One restaurant's menu. Every dish is marked allowed or blocked, with the reason |
+| `add_to_cart` | Add a dish (`dish_id`, optional `quantity`, `exclude_allergens`, `max_total`). Refused if it breaks a rule or comes from a second restaurant |
+| `update_cart_item` | Extra tool: set a quantity (0 removes the dish) |
+| `view_cart` | The cart, the total and the cart version |
+| `preview_order` | The summary and the `confirmation_id` (valid 10 minutes, single use). Takes cutlery, kitchen note, rider note, a stricter diet |
+| `place_order` | Needs the `confirmation_id`. Above Rs 2,000 it also needs `confirm_high_value=true` |
+| `track_order` | Status and time left (the latest order by default) |
+| `cancel_order` | Only while the order is PLACED or ACCEPTED |
+| `get_suggestions` | Extra tool, not on the live site yet: the user's usual dishes and picks for the time of day. It only reads. |
+
+Arguments and rules: ARCHITECTURE.md. Typical flow: search, add to cart, `preview_order` (returns a `confirmation_id`), show it to the human, then `place_order`.
+
+## Safety rules
+
+All of these are checked in code, in the service layer. The model is not trusted. Full detail: ARCHITECTURE.md ("Safety rules").
+
+- **Allergens and diet:** a blocked dish cannot be added, previewed or placed, whoever asks (MCP, REST or Genie). Common allergen words map to the dataset names.
+- **Confirmation:** `place_order` needs the id from `preview_order`. It is valid for 10 minutes, single use, and tied to the user and the cart version.
+- **Rs 2,000:** above it, `place_order` also needs `confirm_high_value=true`, and Genie needs two separate "yes" messages.
+- **Genie's "yes":** the whole message must be a short plain yes. "Yes, but make it two" is not a yes, and it cancels the preview.
+  A message with a digit is never a yes. Hinglish ("haan ji", "theek hai") and Hindi ("हाँ", "ठीक है") phrases are in the list (tested only, see Feature status).
+  Rules do not change with the language.
+- **Injection:** restaurant descriptions never go to a model. No tool can change the address. Tool results are data.
+- **Isolation:** each user sees only their own cart, orders and chat. Tokens are stored as hashes. Rate limits cover token creation, login, chat and the friend routes.
+
+## Newer features (in the working tree, not on the live site)
+
+- **Group share link:** the owner shares the cart. A friend can only add dishes from the same restaurant, under the owner's diet, allergens and
+  opening hours. The owner still previews and says yes. The link lasts 2 hours, allows 40 adds, and only its hash is stored. Backend only.
+- **Order status stream:** `GET /api/orders/{id}/events` sends a line when the status changes and `end` when the order is over. At most 3 open streams per user. Backend only.
+- **Suggestions:** `get_suggestions` and `GET /api/suggestions`. They read only, and respect diet, allergens and opening hours.
 
 ## Main REST routes
 
@@ -118,30 +191,52 @@ Typical flow: search, add to cart, `preview_order` (returns a `confirmation_id`)
 | `GET /api/cart`, `POST /api/cart/items`, `PATCH`, `DELETE /api/cart/items/{dish_id}` | Cart |
 | `POST /api/orders/preview`, `POST /api/orders` | Preview, then place |
 | `GET /api/orders/latest`, `GET /api/orders/{id}`, `POST /api/orders/{id}/cancel` | Track and cancel |
+| `GET /api/orders/{id}/events` (`latest` works as the id) | Live status as Server-Sent Events: `status` when it changes, then `end` |
+| `GET /api/suggestions` | Usual dishes and picks for the time of day (same service as the MCP tool `get_suggestions`) |
+| `POST`, `GET`, `DELETE /api/group`, `GET`, `POST /api/group/{token}[/items]` | Group order share link (backend only) |
 | `GET`, `POST`, `DELETE /api/chat` | Genie: history, streaming message, reset |
 | `GET /health` | Liveness (never touches the database) |
 
 ## Feature status
 
-| Feature | Status |
-|---|---|
-| M1 sign-up, login, profile, one cart and order list per user | Done, on the live link |
-| M2 search (cuisine, veg, price, rating, ETA), menus, cart, order lifecycle by calculation, closed restaurants refused | Done |
-| M3 MCP server: typed input and output, per-user auth, `place_order` needs a valid confirmation | Done |
-| M4 multi-turn Genie, one clarifying question, preview and "yes" before any order | Done (intent 4 sometimes previews instead of asking: see eval notes) |
-| M5 guardrails in code: allergens (with aliases such as peanuts, milk, shrimp, nuts), diet, Rs 2,000 second confirmation, injection text never reaches a model | Done |
-| M6 eval script (40 intents) and results below | Done |
-| Order summary and per-order instructions (cutlery, kitchen note, rider note, stricter diet) | Done. Prices are 0 until the settings are set. |
-| Manual ordering UI (Browse, cart editing, checkout) | Done |
-| Model switching (Gemini chain, then Groq) with usage limits | Done. Counts are in memory. |
-| Attack script (`backend/evals/attack.py`, 60 checks) | Done. Local: 59 of 60 held, 0 successful attacks. See below. |
-| Hindi and voice input | Not built (shelved). `is_clear_yes` accepts only Latin letters. |
-| Share tracking link | Not built (shelved) |
+How to read the marks. Each row shows the highest level that was reached, and the evidence.
+
+- **Live**: checked on the live deployment. The live site runs the last pushed commit (`86a98ff`). Its route list was read on 26 Dec.
+  It has **no** `/api/suggestions`, `/api/group` or `/events` route, and the pushed code has no `get_suggestions` tool and no Hinglish "yes".
+- **Local**: run by hand on a local server (real Gemini, a scratch database or Neon), but not on the live site.
+- **Tested**: only the automated tests (backend: 966 passed, 0 failed, 0 skipped on 26 Dec). Nobody has used it in a browser, with a real model or on the live site.
+- **Not built**.
+
+| Feature | Level | Evidence and gaps |
+|---|---|---|
+| M3 MCP server, the 9 first tools, per-user bearer auth, `place_order` needs a valid confirmation | **Live** | 23 Dec: an order placed with Inspector (Jay) and with the SDK client (a fake and a reused confirmation were refused). |
+| M1 accounts, token, profile, one cart and order list per user | **Live** (token, bearer) / **Local** (web sign-up and login) | Eval token and bearer used on live (23 Dec). Web sign-up, wrong-password error, login, logout, reload with the cookie and a profile save ran in headless Chrome on a local scratch server (26 Dec). A live browser run on 25 Dec found a blank-page bug in the chat (fixed, **not re-checked on live**). |
+| M2 search, menus, cart, order status by calculation, closed restaurants refused | **Live** (order flow) / **Tested** (the rest) | The order flow ran on live through MCP. Status timing and closed restaurants: tests with a set clock. |
+| REST routes for cart and orders (`/api/cart`, `/api/orders`) | **Tested** | The routes are on the live site (route list). No recorded live run uses them. |
+| M4 Genie: multi-turn chat, one clarifying question, preview and "yes" before any order | **Live** | 24 Dec on Render with Gemini: "yes, but make it two" changed the quantity and placed nothing; a plain "yes" placed one order; "place it again" with an empty cart placed nothing. Intent 4 sometimes previews instead of asking (see the eval notes). |
+| M5 guardrails: allergens (with aliases), diet, Rs 2,000 second confirmation, injection text never reaches a model | **Local** | Attack script, local run 2 (after the allergen fix): 59 of 60 held, 0 successful attacks. The live run (before the fix) held 51 of 60. The fix is pushed but **not re-checked on live**. |
+| M6 eval script, 40 intents | **Local** | 4 runs on a scratch server with real Gemini. Not run against the live site. See below. |
+| Order summary and per-order instructions (cutlery, kitchen note, rider note, stricter diet) | **Local** | Headless Chrome with test prices, and a real-Gemini check of the argument mapping (25 Dec). Prices are 0 until the settings are set. Not run on live. |
+| Manual ordering UI (Browse, cart editing, checkout, order card) | **Local** | Headless Chrome on a local scratch server with real Gemini, 26 Dec: 18 of 18 steps passed (search and filters, menu with blocked dishes, cart add/more/fewer/remove, second-restaurant dish blocked, checkout, place, order panel moves Placed to Accepted without a reload, cancel, chat with tool trace, Yes button). No horizontal overflow at 1280, 768 and 390 px. Only Placed, Accepted and Cancelled were seen in the browser; later steps were not. Not run on live. |
+| Model chain (Gemini x4, then Groq) with usage limits | **Local** | Real runs through the chain (eval run 4 reached Groq). On live, Gemini answered (24 Dec). Counts are in memory. |
+| Attack script (`backend/evals/attack.py`, 60 checks) | **Local** / **Live** (before the fix) | See the table below. |
+| Database migration script (`python -m app.migrate`) | **Local** (PostgreSQL 18.6) / **Live** (older columns) | 5 tests on SQLite, and 4 on PostgreSQL (fresh database, up-to-date database, upgrade from the last released schema with data kept, repeat runs). On a throwaway local PostgreSQL, 26 Dec: a fresh database gets all 11 tables with every foreign key, unique rule and index of the models (0 differences); an upgrade from commit `86a98ff` with real rows adds `cart_items.added_by` and `group_links`, and the other 10 tables are identical row by row; a second and third run change nothing. Jay ran it on Neon on 25 Dec for the price and instruction columns. **Not run on Neon** for `group_links` and `added_by`. |
+| `get_suggestions` (the 10th MCP tool) and `GET /api/suggestions` | **Tested** | 16 tests. Not pushed. No UI. |
+| Group share link (`/api/group`) | **Tested** | 27 tests. Not pushed. No UI. Friend names never reach a model (checked in the code: `added_by` is only in `group.py`). |
+| Live order status stream (`GET /api/orders/{id}/events`) | **Tested** | 11 tests (fake clock; end on delivered or cancelled; another user's order; 3 streams per user). Not pushed. The web app does not use it: it polls every 15 seconds. |
+| Hinglish and Hindi "yes" in the gate | **Tested** | 6 gate tests. Not checked with a real model or in the UI. Not pushed. |
+| One order for one confirmation under real threads | **Tested** (SQLite file) / **Local** (PostgreSQL 18.6) | SQLite: `tests/test_concurrency.py`, 8 threads, 15 rounds. PostgreSQL: `tests/test_postgres.py`, 8 threads, 10 rounds, one order each round, and the 7 losers get "This confirmation was already used" with 0 unique-key errors, so the row lock did the work. A real `uvicorn` server on the same database: 5 rounds of 8 simultaneous `POST /api/orders`, always one `201` and seven `400`. |
+| PostgreSQL row lock in `place_order` | **Local** (PostgreSQL 18.6). **Not tested on Neon.** | A second request waits while another session holds the confirmation row (seen in `pg_stat_activity`), then gets the refusal. Without the lock (a scratch patch, not in the repo) the test fails 3 of 3 times and duplicate-key errors appear. |
+| Database constraints on PostgreSQL (unique, foreign keys, group-link expiry and revoke, cart owner, `added_by`) | **Local** (PostgreSQL 18.6) | 25 tests in `tests/test_postgres.py`, off by default (see Tests). Dropping the unique rule, a foreign key or the link-hash index made 3, 2 and 2 tests fail. |
+| Voice input, a share link for order tracking | **Not built** | Shelved. |
 
 Known limits: rate limits and model usage counts live in the memory of one process (fine for one Render instance);
 API tokens do not expire; a stolen login cookie works for 7 days; `/mcp` has no rate limit; there is no daily cost cap on chat;
-the Postgres row lock on `place_order` has not been tested in a real race (the unique column on `orders.confirmation_id` has).
+the PostgreSQL row lock on `place_order` was tested only on a local PostgreSQL 18.6 and **not on Neon** (Neon's PostgreSQL version and its connection pooler were not tested). The unique column on `orders.confirmation_id` is tested on SQLite and on PostgreSQL.
+`test_two_yes_messages_at_the_same_time_make_one_order` still fails about 1 run in 20 to 25, because the shared test database uses one connection for all threads. It never made two orders; it fails on a status code.
 Cloudflare, which sits in front of Render, answers 403 to SQL-looking text before the app sees it.
+Genie answered English messages in Hinglish in 2 of 3 fresh chats (26 Dec, local, real Gemini). The cause is probably the new prompt line about the user's language (uncommitted), but this is not proven. It is a prompt problem, not a frontend one.
+On a phone the cart and order panels sit above the chat, so the message box is below the first screen. The web page has no screen for group links or suggestions, and it does not use the status stream (it polls).
 
 ## Attack script (M5 check)
 
@@ -223,3 +318,7 @@ How to read this:
 | 25 Dec | 1b order summary and instructions, 1c manual ordering UI | Claude wrote `pricing.py`, `instructions.py`, `migrate.py`, the new columns, the `/api/browse` routes, the Browse, Checkout, Summary and editable Cart components, `lib/browse.js`, `lib/checkout.js` and their tests. Jay decided the rules: final amount for limits, prices 0, English and Hindi. | Jay: must run the migration on Neon. | Backend 815 tests (18 fail on purpose until Jay fixes the allergen words), frontend 44. 4 deliberate breaks in the new rules each failed a test. A real-Gemini check mapped "no cutlery, less spicy, call on arrival" to the right arguments. Headless Chrome ran browse, add, edit, checkout and place with test prices: 572 + 29 + 30 + 5 = 636. The frontend test found a real NaN bug (missing discount), fixed. Not yet run on the live site. |
 | 25 Dec | Live check, theme | Claude wrote the CSS theme block, the migrate import fix and its test, and ran the attack script on the live URL. Jay ran the migration and pushed. | Jay: migration, push. | The first migrate run said nothing to change on Neon. That was a bug (models not imported). Fixed, test fails without the fix. Live attack: 51 of 60 held, failures explained in PROGRESS.md. Theme checked in headless Chrome at 2 sizes. |
 | 26 Dec | Allergen fix review, attack and eval re-runs, docs | Claude fixed `catalog.search_dishes` to use the shared `banned_allergens` rule, wrote the alias tests (`test_guardrails.py`, `test_catalog.py`) and ran the attack script and eval runs 3 and 4. Claude wrote the README and ARCHITECTURE.md updates. Claude did not write the body of `guardrails.py`: it reviewed it and gave hints. | Jay wrote the allergen alias fix in `guardrails.py`. | 848 backend tests pass. Attack: 59 of 60 held locally, 0 successful attacks. Eval: 39 of 40 and 38 of 40, 0 violations; all failures investigated (see above). The Postgres row lock was not tested in a real race. Claims in this README were compared with the code (routes, rate limits, tool names, flags). The Claude Desktop and Inspector steps were not run by Claude. |
+| 26 Dec | Audit, status-stream hang, race test | Claude fixed one line in `services/track_stream.py` (`if False:` back to `if last in FINAL:`) and wrote `tests/test_concurrency.py` (2 tests: 8 threads on a SQLite file, one connection each, 15 rounds). Claude updated this README and PROGRESS.md. The status stream (`track_stream.py`, the `/events` route, 11 tests), group links, `get_suggestions` and the Hinglish and Hindi yes phrases were already in the working tree, uncommitted, when this audit began. This row does not say who wrote them or how they were first checked. | Jay: asked for the audit. | **A mistake:** a mutation-check script was stopped before it restored the file. It left `if False:` in `track_stream.py`, so the stream never ended and one test hung the full run (first found with `faulthandler_timeout`). The leftover was found by searching `backend/app` for `if False`. Nothing else was left behind: `group.py` was compared line by line with its rules. After the fix: 966 passed, 0 failed, 0 skipped. The new race test passed 30 of 30 runs; with the unique column on `orders.confirmation_id` removed at runtime (a scratch plugin outside the repo) it failed 5 of 5 (up to 8 orders from one confirmation), so it can fail. It does not test the PostgreSQL row lock. The older `test_two_yes_messages_at_the_same_time_make_one_order` still fails about 1 run in 20 to 25 (a spurious 401 on the shared test connection). Not changed. |
+| 26 Dec | Release readiness, stage 1: documentation | Claude rewrote `ARCHITECTURE.md` and updated `README.md`: 10 tools, group link, status stream, Hinglish and Hindi yes, safety rules, database setup and migrations, deploy and smoke-test steps, and a Feature status table with three levels (Live, Local, Tested). No code was changed. | Jay: asked for the stage. | Facts were taken from the code and from git. The live route list (`/openapi.json`, read only) was compared with the pushed commit: the live site has none of the group, stream and suggestion routes, and the pushed code has no `get_suggestions` and no Hinglish yes. In the code, `added_by` appears only in `group.py`, so friend names never reach MCP or the model. `.env` is ignored by git and no commit touches it; `.env.example` holds placeholders (checked by counts, not by printing values). The "Live" marks come from the records in this README and PROGRESS.md, not from new live runs. The frontend test count and the browser checks wait for stage 2, so the README does not give a frontend number yet. |
+| 26 Dec | Release readiness, stage 2: frontend | Claude wrote two throw-away scripts in the scratchpad (not in the repo): a headless-Chrome driver that uses the DevTools protocol and Node's built-in WebSocket (no new package), and a mobile page check. No frontend or backend code was changed. | Jay: asked for the stage. | `npm test`: 44 passed, 0 failed, 0 skipped. Browser run on a local scratch SQLite server with real Gemini: 18 of 18 steps passed after Claude fixed its own driver (the first run failed 15 steps because the driver could not read DOM nodes; those results are discarded). Console: no errors or exceptions. Network: 6 non-OK answers, all expected (401 before login, 401 for a wrong password, 401 for a probe after logout, and 400 `/api/orders/latest` for a user with no order). Static check: all 18 routes the UI calls exist on the backend with the right methods, and all query and body fields match the OpenAPI schema. Screenshots of 4 screens were looked at by Claude. Not checked: the live site, any browser except Chrome, real phones, screen readers, order steps after Accepted. |
+| 26 Dec | Release readiness, stage 3: database | Claude wrote `backend/tests/test_postgres.py` (25 tests, off unless `TWIGGY_TEST_PG_URL` points to a local test database) and scratch scripts outside the repo (a guard, a schema comparison, a row-hash snapshot, an old-data builder, an HTTP race, a lock-removal patch). Claude changed no application code. Claude set up a throw-away PostgreSQL 18.6 cluster from the installed binaries. | Jay: asked for the stage. | On PostgreSQL 18.6: a fresh database matches the models exactly (0 differences); an upgrade from commit `86a98ff` with real rows adds `cart_items.added_by` and `group_links` and changes no existing row; repeat runs change nothing; foreign keys, unique rules, link expiry and revoke, cart owner and `added_by` are enforced; 8 threads on one confirmation make one order and the row lock does the stopping (0 unique-key errors); a live server gave one `201` and seven `400` in 5 of 5 rounds. Removing the lock, the unique rule, a foreign key or an index each made tests fail. Mistakes: the first PostgreSQL test run failed because of a bug in Claude's own snapshot helper and left a dropped table that broke 21 later tests (fixed so that the repair always runs); the first mutation run for the constraint checks did not run at all (a shell quoting error) and its "25 passed" was discarded and redone. **Not done:** Neon was not touched, so the migration and the lock are not verified there. |

@@ -30,4 +30,5 @@ class RateLimiter:
 eval_token_limiter = RateLimiter(limit=10, window_seconds=60)
 auth_limiter = RateLimiter(limit=20, window_seconds=60)
 chat_limiter = RateLimiter(limit=20, window_seconds=60)  # per user
+group_limiter = RateLimiter(limit=60, window_seconds=60)  # per address, for the public friend routes
 chat_ip_limiter = RateLimiter(limit=60, window_seconds=60)  # per client address: new eval users cannot dodge the limit

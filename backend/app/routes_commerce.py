@@ -1,14 +1,17 @@
 """REST routes for the cart and orders. Thin: every rule lives in the services, the same ones that MCP uses."""
-from fastapi import APIRouter, Depends, HTTPException, Query
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, StrictBool, StrictInt, StrictStr
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import current_user
 from app.mcp_server import (CancelOutput, CartOutput, MenuOutput, PlaceOutput, PreviewOutput, SearchOutput,
-                            TrackOutput)
+                            SuggestionsOutput, TrackOutput)
 from app.models import User
-from app.services import cart, catalog, orders, tracking
+from app.services import cart, catalog, orders, suggestions, tracking, track_stream
 
 router = APIRouter(prefix="/api")
 
@@ -61,6 +64,12 @@ def browse_menu(restaurant_id: str, user: User = Depends(current_user), db: Sess
     return menu
 
 
+@router.get("/suggestions", response_model=SuggestionsOutput)
+def get_suggestions(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Your usual dishes and picks for this time of day. The same service as the MCP tool."""
+    return suggestions.suggestions(db, user)
+
+
 @router.get("/cart", response_model=CartOutput)
 def get_cart(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return cart.view_cart(db, user)
@@ -95,6 +104,28 @@ def place(body: PlaceBody, user: User = Depends(current_user), db: Session = Dep
 @router.get("/orders/latest", response_model=TrackOutput)  # before /orders/{order_id}, or "latest" would be an id
 def latest_order(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return tracking.track_order(db, user, None)
+
+
+_streams_open: dict[int, int] = {}  # user id -> open status streams (in this process)
+
+
+@router.get("/orders/{order_id}/events")
+async def order_events(order_id: str, request: Request, user: User = Depends(current_user)):
+    """Server-Sent Events: a line each time the order's status changes, then `end`. Use "latest" for the newest order."""
+    if _streams_open.get(user.id, 0) >= track_stream.MAX_STREAMS_PER_USER:
+        raise HTTPException(429, "Too many open tracking streams. Close another tab and try again.")
+    user_id = user.id
+    _streams_open[user_id] = _streams_open.get(user_id, 0) + 1
+
+    async def events():
+        try:
+            async for kind, data in track_stream.status_events(
+                    request.app.state.session_factory, user_id, None if order_id == "latest" else order_id):
+                yield f"event: {kind}\ndata: {json.dumps(data)}\n\n"
+        finally:
+            _streams_open[user_id] = _streams_open.get(user_id, 1) - 1
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/orders/{order_id}", response_model=TrackOutput)

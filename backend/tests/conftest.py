@@ -87,6 +87,7 @@ def client(db):
     ratelimit.auth_limiter.reset()
     ratelimit.chat_limiter.reset()
     ratelimit.chat_ip_limiter.reset()
+    ratelimit.group_limiter.reset()
     app = create_app(lambda: nullcontext(db))  # a new app each time: an MCP session manager starts only once
     app.dependency_overrides[get_db] = lambda: db
     with TestClient(app) as c:

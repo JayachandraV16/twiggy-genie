@@ -26,12 +26,12 @@ def orders(db):
 
 # ---- the bridge ---------------------------------------------------------------------------
 
-def test_specs_list_all_nine_tools_with_schemas(url, token_for):
+def test_specs_list_all_ten_tools_with_schemas(url, token_for):
     async def go():
         async with open_tools(url, token_for()) as tools:
             return tools.specs
     specs = asyncio.run(go())
-    assert len(specs) == 9 and all(s["name"] and s["description"] and s["input_schema"] for s in specs)
+    assert len(specs) == 10 and all(s["name"] and s["description"] and s["input_schema"] for s in specs)
 
 
 def test_a_tool_result_has_data_and_an_error_has_text(url, token_for):

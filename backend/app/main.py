@@ -16,6 +16,7 @@ from app.frontend import DEFAULT_DIST, mount_frontend
 from app.routes_chat import default_make_llm, default_mcp_url
 from app.routes_commerce import router as commerce_router
 from app.routes_chat import router as chat_router
+from app.routes_group import router as group_router
 from app.routes_catalog import router as catalog_router
 from app.services import auth
 from app.services.errors import RuleError
@@ -74,6 +75,7 @@ def create_app(session_factory=SessionLocal, frontend_dist=DEFAULT_DIST) -> Fast
     app.include_router(auth_router)
     app.include_router(commerce_router)
     app.include_router(chat_router)
+    app.include_router(group_router)
     # Parts the chat route uses. Tests replace them with fakes.
     app.state.session_factory = session_factory
     app.state.open_tools = open_tools

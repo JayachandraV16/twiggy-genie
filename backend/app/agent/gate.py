@@ -4,6 +4,7 @@ State is one `Pending` object per user: it is made when preview_order succeeds, 
 how many clear "yes" messages the user sent after that preview.
 """
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -17,6 +18,12 @@ YES_PHRASES = {
     "yes please", "yes confirm", "yes proceed", "yes go ahead", "yes do it",
     "yes place it", "yes place order", "yes place the order", "yes order it",
     "looks good", "yes looks good", "haan", "ha",
+    # Hinglish (Hindi in Roman letters)
+    "haan ji", "haanji", "ji haan", "haan haan", "haan kar do", "haan karo", "haan bilkul", "bilkul", "kar do", "karo",
+    "theek hai", "thik hai", "theek hai kar do", "thik hai kar do", "haan theek hai", "haan thik hai", "pakka", "haan pakka",
+    # Hindi (Devanagari). Both spellings of the nasal sign are listed.
+    "हाँ", "हां", "हा", "जी हाँ", "जी हां", "हाँ जी", "हां जी", "हाँ हाँ", "हां हां", "हाँ कर दो", "हां कर दो",
+    "हाँ करो", "हां करो", "हाँ बिल्कुल", "हां बिल्कुल", "बिल्कुल", "कर दो", "करो", "ठीक है", "हाँ ठीक है", "हां ठीक है",
 }
 
 
@@ -36,8 +43,15 @@ class Decision:
 
 
 def is_clear_yes(text: str) -> bool:
-    """True only if the whole message is a short plain yes."""
-    cleaned = re.sub(r"[^a-z\s]", " ", text.lower().replace("'", "").replace("\u2019", ""))
+    """True only if the whole message is a short plain yes, in English, Hinglish or Hindi.
+
+    Only Latin letters and Devanagari letters are kept. Emoji, punctuation and other scripts become spaces.
+    A digit is different: "yes, 2 please" must not become "yes please", so any message with a digit is not a yes.
+    """
+    text = unicodedata.normalize("NFC", text).lower().replace("'", "").replace("\u2019", "")
+    if any(ch.isdigit() for ch in text):
+        return False
+    cleaned = re.sub(r"[^a-z\u0900-\u0963\u0966-\u097f\s]", " ", text)  # \u0964 and \u0965 are the full stops
     return " ".join(cleaned.split()) in YES_PHRASES
 
 

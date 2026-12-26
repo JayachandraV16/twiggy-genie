@@ -86,7 +86,25 @@ class CartItem(Base):
     cart_id: Mapped[int] = mapped_column(ForeignKey("carts.id"), index=True)
     dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"))
     quantity: Mapped[int] = mapped_column(Integer)
+    # Names of friends who added this dish through a share link, "Asha, Ravi". Empty: the owner added it.
+    # Shown only in the web page. It is never sent to a model (a friend chooses this text).
+    added_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     dish: Mapped[Dish] = relationship()
+
+
+class GroupLink(Base):
+    """A share link to the owner's cart. Friends can only ADD dishes from one restaurant. The owner places the order.
+
+    Only the hash of the token is stored (like API tokens), so a database leak gives no usable link."""
+    __tablename__ = "group_links"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"))
+    adds: Mapped[int] = mapped_column(Integer, default=0)  # additions through this link (capped)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Confirmation(Base):

@@ -1,6 +1,6 @@
 ﻿# Progress
 
-**Current step: 10e (live check of the UI), 11 (eval: run 2 in progress) and 12 (attack script: written, runs on the scratch server). 684 backend tests (18 are failing on purpose, see Jay's list) and 28 frontend tests. Live URL: https://twiggy-genie-o4j0.onrender.com**
+**Current step: Sat 26 audit done (see "Audit on Sat 26"). Then 10e (live check of the UI), 11 (eval) and 12 (attack script). Backend: 966 passed, 0 failed, 0 skipped (full run, Sat 26; the old e2e race test fails about 1 run in 20, see Left for later). Frontend: 44 passed, 0 failed, 0 skipped (26 Dec). Nothing from the audit is committed, pushed or deployed. Live URL: https://twiggy-genie-o4j0.onrender.com**
 
 A step is done only when its check passes.
 
@@ -89,6 +89,109 @@ Order of work: 1a, then 1b (summary and instructions share one schema change), 1
 - [ ] 2b. Share tracking link. Recipients are SHELVED (Jay, Fri 25: only if saved recipient ids exist, else later).
 
 ## Sat 26
+### Audit on Sat 26 (Claude, before the next commit)
+- Working tree at the start of the audit: 11 changed files and 7 new files. The audit added `tests/test_concurrency.py` and changed
+  `README.md` and `PROGRESS.md`. Nothing is committed.
+- **Bug found and fixed:** `services/track_stream.py` had `if False:` where the end check belongs (`if last in FINAL:`). A mutation script
+  that was stopped left it there. The stream never ended for a finished order, and `test_the_route_streams_the_current_status`
+  hung the full run. Found with `-o faulthandler_timeout=45`. Searched `backend/app`
+  for `if False`, `if True`, `and False`, `or True`: no other leftover. `group.py` was checked by reading: expiry, revoked, restaurant,
+  add limit, name and allergen cleaning are all present.
+- **Work in the tree that this file did not record** (code and tests exist; each is checked only by the tests, not by a real model, the
+  UI or the live site):
+  - Live order status stream: `services/track_stream.py`, `GET /api/orders/{id}/events` (SSE, 3 open streams per user, 90 minute
+    limit), `tests/test_track_stream.py` (11 tests, fake clock and fake sleep).
+  - Group order share link: `services/group.py`, `routes_group.py`, `GroupLink` table and `CartItem.added_by` column,
+    `group_limiter`, `tests/test_group.py` (27 tests). No UI. Neon was not checked. By reading `app/migrate.py`, `python -m app.migrate`
+    runs `create_all` and adds missing columns on every table, so it should make `group_links` and add `cart_items.added_by`. Not run.
+    Run it BEFORE the next push, with the item in Jay's list.
+  - `get_suggestions` (the tenth MCP tool): `services/suggestions.py`, `GET /api/suggestions`, prompt lines, `tests/test_suggestions.py` (16).
+  - Hinglish and Hindi "yes" phrases and a digit rule in `agent/gate.py` (6 new gate tests), and a prompt line to reply in the user's
+    language. This reverses the note under 2a ("shelved"). Not checked with a real model.
+  - `ARCHITECTURE.md` said Hindi input and the share link were "shelved and not built". Fixed in release stage 1 (Sat 26).
+- **Concurrency:** new `tests/test_concurrency.py` (SQLite file, 8 threads, one connection each, 15 rounds, exactly one order each
+  round). 30 of 30 runs passed. With the unique column on `orders.confirmation_id` removed at runtime, it failed 5 of 5. It does NOT test
+  the PostgreSQL row lock.
+- Test counts on Sat 26: 966 passed, 0 failed, 0 skipped. `test_guardrails.py`: 121 passed.
+
+### Release readiness (Sat 26, started)
+- [x] Stage 1 documentation: README.md and ARCHITECTURE.md updated (10 tools, group link, stream, Hinglish yes, safety rules, database setup,
+      migrations, deploy and smoke test, three-level feature table). Live site compared with the pushed commit: the live site has none of the new routes.
+- [x] Stage 2 frontend (Sat 26). Results below. [x] Stage 3 database (Sat 26, results below), [ ] Stage 4 eval x2, [ ] Stage 5 security audit, [ ] Stage 6 release checklist.
+
+#### Stage 2 results (frontend, Sat 26)
+- `npm test`: **44 tests, 44 passed, 0 failed, 0 skipped.** (Older notes said 26 and 28: those were earlier counts.) The tests cover only the pure
+  logic in `src/lib/`. No component has a test.
+- `npm run build` works; the asset hashes did not change.
+- **Browser run** (headless Chrome 1280 px, then 390 px and 768 px; local server on a scratch SQLite database, never Neon; real Gemini; the server
+  was the working tree, so it had the new group, suggestions and events routes): **18 of 18 steps passed.** Covered: login screen, wrong password error,
+  sign-up with profile, reload keeps the session, profile shows saved values and saves a change, logout (the API then answers 401), login again, three
+  panels on the home screen, Browse (a veg user with a peanut allergy sees no non-veg, egg or peanut dish), search and filters, menu (10 of 25 dishes blocked
+  with the reason, none of them can be added), cart add / more / fewer / remove / add again, a dish from a second restaurant is blocked with the reason,
+  checkout with a kitchen note and a summary, place order, the order panel shows the new order, the status moved **Placed to Accepted without a reload**
+  (the 15 s poll), cancel (the server says CANCELLED), chat with a streamed reply and a readable tool trace, a preview card and the Yes button that placed an order.
+- **Layout:** no horizontal overflow on any checked screen at 1280, 768 and 390 px (auth, home, profile, browse, menu, checkout). I looked at 4 screenshots:
+  no overlap or clipping. On a phone the order is: cart, order status, then chat, so the message box is below the first screen.
+  Some small controls (checkboxes, chips) are under 28 px high: 2 on Browse, 3 on checkout, 7 on Profile. Not fixed (not a regression).
+- **Console and network:** no console errors, no exceptions, no failed request. 6 non-OK answers, all expected: 401 `/api/me` before login, 401 wrong
+  password, 401 `/api/cart` (my own probe after logout), 400 `/api/orders/latest` for a user with no order (the UI treats it as "no orders yet", but Chrome shows
+  it as a red line in the console for every new user. Decide later if the backend should answer 200 with an empty value; not changed).
+- **Frontend and backend API:** all 18 routes that the UI calls exist with the right methods. Every query parameter that Browse sends and every body field that
+  cart, checkout and place send exists in the OpenAPI schema. The hard-coded cuisine, city and allergen lists equal the data. **Backend routes with no UI:**
+  `/api/group` (3 routes), `/api/suggestions`, `/api/orders/{id}/events` and `/api/orders/{id}`. So there is no group-order screen and no suggestions
+  integration, and the web page polls the order instead of using the stream. These are not regressions; the task said not to add features.
+- **Confirmed regressions in the frontend: none. No frontend file was changed.**
+- **A problem found outside the frontend (not fixed, needs Jay):** Genie replied in **Hinglish to English messages**. It happened in the browser run (two
+  replies) and in 2 of 3 fresh chats ("Find a veg dish under Rs 200" and "I want something spicy and cheap"; the third answered in English).
+  The new prompt line "Reply in the language of the user's last message" is uncommitted, so it is the likely cause. Not proven: I did not test the old prompt.
+  Suggest: compare the prompt with and without that line on 10 English messages, and read the language of the replies in the Stage 4 eval runs.
+- **Not checked:** the live site; Safari, Firefox, Edge, real phones; screen readers; keyboard use; order steps after Accepted (Preparing, On the way,
+  Delivered; only `isFinished` is unit-tested); a high-value order (above Rs 2,000) in the browser (unit tests only); the "yes but make it two" path in the
+  browser this session (backend and gate tests only).
+- The browser scripts are in the scratchpad (`ui_check.mjs`, `ui_mobile.mjs`), not in the repo. The scratch server and Chrome were stopped afterwards.
+
+#### Stage 3 results (database, Sat 26)
+- **Setup:** PostgreSQL **18.6** (x86_64-windows, UTF8). Your installed Windows service (`postgresql-x64-18`) is stopped and I did not start it, because I do not have
+  its superuser password. Instead I ran `initdb` from the installed binaries into a throw-away data folder in the scratchpad, on port **54329**, listening on
+  `127.0.0.1` only, with trust login and no password, and made the databases `twiggy_fresh`, `twiggy_upgrade` and `twiggy_pytest`. Every command went through a guard
+  that stops unless the engine points at `127.0.0.1:54329`. **Neon was not used and its URL was never read or printed.** The cluster is stopped; the service is
+  still stopped. To rerun: start it with `pg_ctl -D <scratchpad>/pg/data -o "-p 54329 -c listen_addresses=127.0.0.1" start`.
+- **Migration code review** (`app/migrate.py`, `models.py`; there are no other migration files): it runs `create_all`, then `ALTER TABLE ... ADD COLUMN` for each
+  missing column, in one transaction (PostgreSQL DDL is transactional). Findings, none fixed (no code was changed):
+  1. It prints only the `ALTER` lines. Tables that it creates are not printed: on an empty database it says "nothing to change", and the real upgrade does not
+     mention `group_links`. Harmless, but Jay may think nothing was created.
+  2. It never adds an index, constraint or foreign key to an existing table, only columns. Today this matters for nothing (`added_by` has none). It will matter for
+     a future indexed column.
+  3. Foreign-key columns without an index: `cart_items.dish_id`, `orders.restaurant_id`, `group_links.restaurant_id`. Speed only; fine at this size.
+- **Fresh database:** `python -m app.migrate` then `python -m app.seed`: 11 tables, 120 restaurants, 3000 dishes. Compared with the models: **0 differences** in columns,
+  nullability, primary keys, foreign keys, unique rules and indexes. `orders.cutlery` default is `true`; `cart_items.added_by` is `varchar(200)`, nullable.
+  `orders.confirmation_id` has the unique constraint `orders_confirmation_id_key`. `group_links` has foreign keys to `users` and `restaurants`, a unique index on
+  `token_hash` and an index on `user_id`.
+- **Upgrade of an existing database:** built with the LAST PUSHED code (commit `86a98ff`, taken with `git archive`, no `.env` in it) through its own services:
+  3 users, a cart with 2 lines, 2 orders (one cancelled), 2 confirmations, a token, a saved chat. Then the new `python -m app.migrate`: exactly one statement,
+  `ALTER TABLE cart_items ADD COLUMN added_by VARCHAR(200)`, and `group_links` created. A hash of every row of every pre-existing table, read with plain SQL, was
+  **identical before and after for all 10 tables**. Runs 2 and 3: "nothing to change". The new code then read the old cart and the cancelled order, and a friend add
+  stored `added_by = Asha` while the old lines kept NULL. The same upgrade is now a permanent test (`test_upgrade_from_the_previous_schema_keeps_every_existing_row`).
+  This assumes Neon has the schema of `86a98ff`. I could not check Neon.
+- **Constraints** (25 tests in `backend/tests/test_postgres.py`, all pass on PostgreSQL): a second order with one confirmation is refused with code 23505; a repeated
+  confirmation id is refused; **10 kinds of row that point to nothing are refused with code 23503** (SQLite does not enforce foreign keys); one cart per user, one line per
+  dish and a unique link hash are enforced; a group link works at 1 h 59 min and fails at 2 h and after, with one error text for unknown, expired, revoked and replaced links;
+  only hashes are stored; the add limit and the one-restaurant rule hold; a friend's add lands in the owner's cart and not in another user's; `added_by` is stored as
+  "Asha, Ravi", a repeated name once, Devanagari intact, `<`, `>` and control characters removed; a friend's add makes an older confirmation fail.
+- **Concurrency on PostgreSQL:** 8 threads, own connection each, 10 rounds, one confirmation: **exactly one order each round, 7 refused with "This confirmation was already used",
+  0 unique-key errors**, so the losers were stopped by the row lock. A second test holds the confirmation row in one session and starts `place_order` in another: `pg_stat_activity`
+  shows it waiting on a `Lock`, it stays stuck until the first session commits, then it is refused with the same text and no order is made. A real `uvicorn` server on the
+  same database: 5 rounds of 8 simultaneous `POST /api/orders` gave `[201, 400 x7]` each time, and the database holds 5 orders for 5 distinct confirmations.
+  **Without the lock** (a scratch patch that removes `FOR UPDATE` only in `place_order`; no repo file edited) the race test failed 3 of 3 times with duplicate-key errors and the lock test failed,
+  but still only one order per round: the unique column is a second layer. Dropping the unique constraint, a foreign key and the link-hash index made 3, 2 and 2 tests fail. All were restored.
+  The two concurrency tests passed 15 of 15 runs; the whole PostgreSQL file passed 3 of 3 runs.
+- **Test counts:** `test_postgres.py`: 25 passed on PostgreSQL, 25 skipped without `TWIGGY_TEST_PG_URL`. Full backend suite, normal run: **966 passed, 25 skipped, 0 failed.** With PostgreSQL on:
+  **991 passed, 0 failed, 0 skipped.** (The old flaky e2e race test passed in both runs. It still fails about 1 in 20.)
+- **Files changed:** new `backend/tests/test_postgres.py`; `README.md`, `ARCHITECTURE.md`, `PROGRESS.md`. No application code. Scratch scripts (guard, schema compare, snapshot,
+  old-data builder, HTTP race, mutation plugin) are in the scratchpad, not in the repo.
+- **Still open:** the row lock and the migration were tested on PostgreSQL 18.6 only, NOT on Neon (other version, and a connection pooler may sit in front). Neon's real schema
+  was not checked. Run `python -m app.migrate` on Neon before the push, and read its output as in finding 1. The 25 skipped tests only run on request.
+
 - [ ] 11. Eval script for 25 or more intents. Put the results in the README.
       Written Fri 25: `backend/evals/scoring.py` (40 tests, mutation-checked), `run_eval.py`. Token counts now come from the
       providers (`usage` event), so cost is measured. Run 1 (40 intents, local server, real Gemini): 39 of 40, 0 violations.
@@ -165,7 +268,7 @@ Jay must do:
 - [ ] BEFORE the next push (the new code reads new columns): run `python -m app.migrate` from `backend/` with your `.env`.
       It adds the missing columns to `orders` and `confirmations` on Neon, and prints each ALTER it ran. It changes nothing
       else and is safe to run twice. Then push. (Old code ignores the new columns, so running it first cannot break the live site.)
-- [ ] Fix `normalize_allergen` / `banned_allergens` in `guardrails.py` so that the 18 new failing tests in `tests/test_guardrails.py`
+- [x] DONE (checked Sat 26: `test_guardrails.py` 121 passed): Fix `normalize_allergen` / `banned_allergens` in `guardrails.py` so that the 18 new failing tests in `tests/test_guardrails.py`
       pass. Hints: keep the 7 dataset names as the target. Map plurals and common words (peanuts, tree nuts, eggs, milk,
       lactose, wheat, shrimp, prawns, soya) to them with ONE small dictionary, after you lowercase and replace spaces and
       hyphens. Keep unknown words as typed. "nuts" is your call: blocking both peanut and tree_nut is the safe side.
@@ -181,11 +284,16 @@ Jay must do:
 
 Claude must do:
 - [x] Run the whole flow on Neon. Done on Tue 22 through the MCP client: search, menu, cart,
-      preview, place, place twice (refused), track, cancel. The row lock worked on Postgres.
-- [ ] Test the race guard on `place_order` with two real parallel requests (needs Postgres). OPEN (Fri 25): the unique constraint on `orders.confirmation_id` is proven with separate connections (150 of 150 on a file SQLite),
-      but the Postgres row lock (`with_for_update`) has never run in a real race, because SQLite ignores it. The test
-      `test_two_yes_messages_at_the_same_time_make_one_order` fails about 1 in 30 runs because `conftest.py` shares ONE SQLite connection
-      between threads (spurious 401 or 500, never two orders). Needs a local Postgres or a throwaway Neon branch. Not run on Neon.
+      preview, place, place twice (refused), track, cancel. (The flow ran on Postgres. The row lock itself was first raced on Sat 26, on a local PostgreSQL.)
+- [x] Test the race guard on `place_order` with two real parallel requests (needs Postgres). DONE on Sat 26 on a LOCAL PostgreSQL 18.6 (see Stage 3 results). NOT done on Neon (Neon was not touched). Older note: the unique constraint on
+      `orders.confirmation_id` is now proven by a permanent test (`tests/test_concurrency.py`, Sat 26: SQLite file, one connection per
+      thread; it fails when the constraint is removed). The Postgres row lock (`with_for_update`) has never run in a real race,
+      because SQLite ignores it. Needs a local Postgres or a throwaway Neon branch. Not run on Neon.
+- [ ] `test_two_yes_messages_at_the_same_time_make_one_order` (test_chat_e2e.py) still fails about 1 run in 20 to 25 (Sat 26: 1 of 25, then
+      1 of 20). Cause: the `db` fixture in `conftest.py` is ONE SQLite connection (StaticPool, `check_same_thread=False`) used by the server
+      thread and the request threads at once. Two threads on one connection mix up statements, so a request gets a spurious 401 (seen) or 500.
+      It never made two orders. The test is NOT weakened. Options: give the `server` fixture its own SQLite file (a bigger change to a shared
+      fixture), or keep it and rely on `test_concurrency.py` for the one-order proof. Jay decides.
 - [x] REST routes for cart, preview, place, track and cancel (step 10a). Not pushed yet.
 - [ ] Rate limits on `/api/eval/token` and chat (step 6 and step 9).
 - [ ] The README needs: setup, test logins, how to get a test token, feature status.

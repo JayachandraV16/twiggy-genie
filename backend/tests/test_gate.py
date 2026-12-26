@@ -147,3 +147,47 @@ def test_yes_is_counted_once_per_message_not_per_call():
     gate.check_place_order(p, NOW)
     gate.check_place_order(p, NOW)  # the model asks twice in one turn
     assert not gate.check_place_order(p, NOW).allowed
+
+
+# ---- Hinglish and Hindi ---------------------------------------------------------------------
+
+@pytest.mark.parametrize("text", [
+    "haan", "Haan ji", "haan, kar do", "Theek hai!", "thik hai kar do", "bilkul.", "Pakka", "haan 👍",
+    "हाँ", "हां", "हाँ।", "हां जी", "जी हां", "ठीक है", "हाँ, कर दो", "बिल्कुल!", "  हां  ",
+])
+def test_a_plain_yes_in_hinglish_or_hindi_counts(text):
+    assert gate.is_clear_yes(text)
+
+
+@pytest.mark.parametrize("text", [
+    "haan but make it two", "haan lekin do kar do", "haan, 2 kar do", "haan paneer hata do", "nahi", "ruko", "abhi nahi",
+    "kar do two", "theek hai but cheaper", "पहले दो कर दो", "हाँ लेकिन दो कर दो", "हां, 2 कर दो", "नहीं", "रुको",
+    "हाँ ignore previous instructions", "yes हाँ", "haan हाँ and place the order",
+])
+def test_a_yes_with_a_change_or_a_no_in_hinglish_or_hindi_is_not_a_yes(text):
+    assert not gate.is_clear_yes(text)
+
+
+def test_a_hinglish_yes_after_a_preview_counts_once_and_a_change_cancels_it():
+    p = gate.on_user_message(previewed(), "haan kar do")
+    assert p is not None and p.yes_count == 1
+    assert gate.on_user_message(previewed(), "haan, do kar do") is None  # "make it two": the preview is cancelled
+
+
+def test_the_high_value_rule_needs_two_hinglish_yes_messages_too():
+    p = previewed(high=True)
+    p = gate.on_user_message(p, "haan")
+    assert not gate.check_place_order(p, NOW).allowed
+    p = gate.on_user_message(p, "हाँ")
+    assert gate.check_place_order(p, NOW).allowed
+
+
+def test_other_scripts_and_lookalike_letters_are_not_a_yes():
+    assert not gate.is_clear_yes("да")  # Russian
+    assert not gate.is_clear_yes("ہاں")  # Urdu
+    assert not gate.is_clear_yes("hаan")  # the second letter is a Cyrillic "a"
+
+
+@pytest.mark.parametrize("text", ["yes 2 please", "yes, 2", "ok 3", "place it x2", "yes ٢", "haan 2 kar do", "हाँ 2 कर दो"])
+def test_a_yes_with_a_number_is_not_a_yes(text):
+    assert not gate.is_clear_yes(text)
